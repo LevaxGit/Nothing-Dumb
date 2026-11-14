@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <com.nothing.dumb.launcher.IdleView
+        android:id="@+id/idleView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.nothing.dumb.launcher.MenuView
+        android:id="@+id/menuView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.ContextMenuView
+        android:id="@+id/contextView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.T9SearchView
+        android:id="@+id/t9View"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.NotificationCenterView
+        android:id="@+id/notifCenter"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.SettingsView
+        android:id="@+id/settingsView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+</FrameLayout>

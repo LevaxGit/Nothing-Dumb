@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nothing.dumb.launcher'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.nothing.dumb.launcher"
+        minSdk 26
+        // Kept at the phone's own level (Android 8.1 = API 27): avoids background
+        // execution restrictions and adaptive-icon requirements on this device.
+        targetSdk 27
+        versionCode 1
+        versionName "0.1"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Zero external dependencies: pure Android framework, keeps the APK tiny.
+dependencies {
+}
