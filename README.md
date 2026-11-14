@@ -4,6 +4,8 @@
 
 Nokia S30+ ergonomics meets Nothing's dot-matrix aesthetic. Built for real keypad phones — every pixel designed for a 240×320 screen and navigated entirely with a d-pad. No touchscreen required.
 
+> 🤖 **Fully vibecoded.** This launcher was built with AI assistance — a human directing, designing, and testing every feature on real hardware, with an AI agent writing the code. Built in the open, on purpose.
+
 ---
 
 ## Why
@@ -83,6 +85,16 @@ The launcher has **no internet permission** and collects nothing.
 - [ ] Favorites / pinned apps
 - [ ] "Dumb mode" — one-tile switch that greys out distraction apps
 - [ ] More wallpapers + accent color options
+
+## Built with AI (vibecoded) 🤖
+
+Honest disclosure: **this project is AI-assisted end to end.** The workflow is "vibe coding":
+
+- A human (Levax) owns the vision — the S30+ × Nothing design direction, feature choices, and every decision about what should and shouldn't exist on a dumbphone
+- An AI coding agent wrote the implementation, driven by an iterative test loop on a real keypad phone (key codes probed with `getevent`, crashes diagnosed from `logcat`, every feature verified on-device before shipping)
+- Nothing is "generated and forgotten": each feature was tested by hand on 240×320 hardware before it landed
+
+We think that's a feature, not a shame — proof that a focused human + an AI agent can ship a complete, working Android launcher in days. If you're curious how a vibecoded project is structured, poke around: the code is small and readable on purpose.
 
 ## Credits & licenses
 
