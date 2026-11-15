@@ -15,12 +15,6 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <com.nothing.dumb.launcher.ContextMenuView
-        android:id="@+id/contextView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
-
     <com.nothing.dumb.launcher.T9SearchView
         android:id="@+id/t9View"
         android:layout_width="match_parent"
@@ -35,6 +29,15 @@
 
     <com.nothing.dumb.launcher.SettingsView
         android:id="@+id/settingsView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- Must stay LAST: in a FrameLayout, later children draw on top.
+         The context menu overlays every screen, including the settings
+         page (hidden-apps picker opens while settings is visible). -->
+    <com.nothing.dumb.launcher.ContextMenuView
+        android:id="@+id/contextView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />

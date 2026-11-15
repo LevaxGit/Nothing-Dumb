@@ -48,9 +48,26 @@ public class LauncherActivity extends Activity {
     private Mode mode = Mode.IDLE;
     private Mode prevMode = Mode.IDLE;
     private volatile List<AppInfo> loadedApps = new ArrayList<>();
+    private volatile List<AppInfo> shownApps = new ArrayList<>();
     private volatile List<IconPacks.Pack> packList = java.util.Collections.emptyList();
+    private java.util.Set<String> favSet = java.util.Collections.<String>emptySet();
     private int unseenCount = 0;
     private TelephonyManager telephony;
+
+    // context menu state: 0 = app menu, 1 = speed-dial digit picker,
+    // 2 = hidden-apps unhide picker
+    private int contextKind = 0;
+    private AppInfo speedDigitApp;
+    private List<String> hiddenList = new ArrayList<>();
+    private String hiddenActionPkg;
+
+    // center-key long-press tracking (no ACTION_LONG_PRESS on this kernel mapping,
+    // so we detect holds via event repeat counts and act on key-up)
+    private boolean centerLong = false;
+    // set when a sub-view (context menu, T9, shade, settings) consumed the center
+    // key-DOWN; its key-UP must then be swallowed instead of triggering the
+    // grid/idle center action
+    private boolean suppressCenterUp = false;
 
     private final PhoneStateListener phoneListener = new PhoneStateListener() {
         @Override
@@ -115,11 +132,30 @@ public class LauncherActivity extends Activity {
 
             @Override
             public void onOrderChanged() {
-                List<String> order = new ArrayList<>();
-                for (AppInfo a : menuView.appsList()) order.add(a.packageName);
-                SettingsStore.setAppOrder(LauncherActivity.this, order);
-                loadedApps = menuView.appsList();
-                t9View.setApps(loadedApps);
+                List<AppInfo> shown = menuView.appsList();
+                // Full order = the reordered (possibly favorites-only) list first,
+                // then everything not currently shown (dumb mode hides the rest).
+                List<String> fullOrder = new ArrayList<>();
+                for (AppInfo a : shown) fullOrder.add(a.packageName);
+                for (AppInfo a : loadedApps) {
+                    if (!fullOrder.contains(a.packageName)) fullOrder.add(a.packageName);
+                }
+                SettingsStore.setAppOrder(LauncherActivity.this, fullOrder);
+                // rebuild loadedApps to match the new order
+                List<AppInfo> rebuilt = new ArrayList<>();
+                for (String pkg : fullOrder) {
+                    for (AppInfo a : loadedApps) {
+                        if (a.packageName.equals(pkg)) {
+                            rebuilt.add(a);
+                            break;
+                        }
+                    }
+                }
+                loadedApps = rebuilt;
+                shownApps = shown;
+                if (!SettingsStore.dumbMode(LauncherActivity.this)) {
+                    t9View.setApps(rebuilt);
+                }
             }
         });
         contextView.setCallbacks(new ContextMenuView.Callbacks() {
@@ -130,7 +166,7 @@ public class LauncherActivity extends Activity {
 
             @Override
             public void onSelect(int index, String item) {
-                handleContextItem(item);
+                handleContextItem(index, item);
             }
         });
         t9View.setCallbacks(new T9SearchView.Callbacks() {
@@ -221,13 +257,12 @@ public class LauncherActivity extends Activity {
             @Override
             public void run() {
                 final List<AppInfo> apps = AppRepository.loadApps(LauncherActivity.this);
-                applySavedOrder(apps);
+                applyOrder(apps);
                 main.post(new Runnable() {
                     @Override
                     public void run() {
                         loadedApps = apps;
-                        menuView.setApps(apps);
-                        t9View.setApps(apps);
+                        applyAppMode();
                         regenerateIcons();
                     }
                 });
@@ -363,9 +398,12 @@ public class LauncherActivity extends Activity {
         items.add(new String[]{"Wallpaper",
                 (w == 1) ? "Gray" : (w == 2) ? "Dot grid" : "Black"});
         items.add(new String[]{"Notifications", notifAccessGranted() ? "On" : "Off"});
+        items.add(new String[]{"Dumb mode", SettingsStore.dumbMode(this) ? "On" : "Off"});
+        items.add(new String[]{"Hidden apps",
+                String.valueOf(SettingsStore.getHidden(this).size())});
         items.add(new String[]{"T9 search", ""});
         items.add(new String[]{"Reset settings", ""});
-        items.add(new String[]{"About", "v0.1"});
+        items.add(new String[]{"About", "v0.2"});
         return items;
     }
 
@@ -394,11 +432,17 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 4: // T9 search
+            case 4: // dumb mode
+                toggleDumbMode();
+                break;
+            case 5: // hidden apps: unhide picker
+                openHiddenContext();
+                break;
+            case 6: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 5:
+            case 7:
                 resetSettings();
                 break;
             default:
@@ -422,11 +466,18 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    /** Sorts the freshly-loaded app list by the user's saved grid order. */
-    private void applySavedOrder(List<AppInfo> apps) {
+    /** Sorts the freshly-loaded app list: favorites first, then saved grid order. */
+    private void applyOrder(List<AppInfo> apps) {
+        final List<String> favs = SettingsStore.getFavorites(this);
         final List<String> order = SettingsStore.getAppOrder(this);
-        if (order.isEmpty()) return;
         java.util.Collections.sort(apps, (a, b) -> {
+            int fa = favs.indexOf(a.packageName);
+            int fb = favs.indexOf(b.packageName);
+            if (fa >= 0 || fb >= 0) {
+                if (fa < 0) return 1;
+                if (fb < 0) return -1;
+                return fa - fb;
+            }
             int ia = order.indexOf(a.packageName);
             int ib = order.indexOf(b.packageName);
             if (ia < 0 && ib < 0) return a.label.compareToIgnoreCase(b.label);
@@ -434,6 +485,122 @@ public class LauncherActivity extends Activity {
             if (ib < 0) return -1;
             return ia - ib;
         });
+    }
+
+    /** Refreshes favorites markers and applies dumb mode + app hiding filters. */
+    private void applyAppMode() {
+        // remember what was focused so a refresh doesn't jump to the first cell
+        AppInfo keep = menuView.focusedApp();
+        favSet = new java.util.HashSet<>(SettingsStore.getFavorites(this));
+        menuView.setStarred(favSet);
+        // base list: everything not hidden
+        java.util.Set<String> hidden = new java.util.HashSet<>(SettingsStore.getHidden(this));
+        List<AppInfo> base = new ArrayList<>();
+        for (AppInfo a : loadedApps) {
+            if (!hidden.contains(a.packageName)) base.add(a);
+        }
+        List<AppInfo> shown;
+        if (SettingsStore.dumbMode(this)) {
+            shown = new ArrayList<>();
+            for (AppInfo a : base) {
+                if (favSet.contains(a.packageName)) shown.add(a);
+            }
+        } else {
+            shown = base;
+        }
+        shownApps = shown;
+        menuView.setApps(shown);
+        menuView.focusPackage(keep == null ? null : keep.packageName);
+        t9View.setApps(shown);
+    }
+
+    private void toggleFavorite(AppInfo app) {
+        if (app == null) return;
+        List<String> favs = new ArrayList<>(SettingsStore.getFavorites(this));
+        if (favs.contains(app.packageName)) {
+            favs.remove(app.packageName);
+            Toast.makeText(this, "Unfavorited", Toast.LENGTH_SHORT).show();
+        } else {
+            favs.add(app.packageName);
+            Toast.makeText(this, "\u2605 Favorite", Toast.LENGTH_SHORT).show();
+        }
+        SettingsStore.setFavorites(this, favs);
+        applyOrder(loadedApps);
+        applyAppMode();
+    }
+
+    private void toggleHidden(AppInfo app) {
+        if (app == null) return;
+        List<String> hidden = new ArrayList<>(SettingsStore.getHidden(this));
+        if (hidden.contains(app.packageName)) {
+            hidden.remove(app.packageName);
+            Toast.makeText(this, "Unhidden", Toast.LENGTH_SHORT).show();
+        } else {
+            hidden.add(app.packageName);
+            Toast.makeText(this, "Hidden: " + app.label, Toast.LENGTH_SHORT).show();
+        }
+        SettingsStore.setHidden(this, hidden);
+        applyAppMode();
+    }
+
+    /** Unhide picker: lists hidden apps, selecting one restores it. */
+    private void openHiddenContext() {
+        hiddenList = new ArrayList<>(SettingsStore.getHidden(this));
+        if (hiddenList.isEmpty()) {
+            Toast.makeText(this, "No hidden apps", Toast.LENGTH_SHORT).show();
+            // keep the settings page count in sync when called after the
+            // last unhide
+            if (mode == Mode.CONTEXT || mode == Mode.SETTINGS) {
+                mode = Mode.SETTINGS;
+                settingsView.refresh(buildSettingsItems());
+            }
+            return;
+        }
+        prevMode = Mode.SETTINGS; // back from the picker returns to settings
+        mode = Mode.CONTEXT;
+        contextKind = 2;
+        List<String> items = new ArrayList<>();
+        for (String pkg : hiddenList) {
+            String name = pkg;
+            for (AppInfo a : loadedApps) {
+                if (a.packageName.equals(pkg)) {
+                    name = a.label;
+                    break;
+                }
+            }
+            items.add(name);
+        }
+        contextView.open(items);
+    }
+
+    private void toggleDumbMode() {
+        boolean on = !SettingsStore.dumbMode(this);
+        if (on && favSet.isEmpty()) {
+            Toast.makeText(this, "Star apps first (\u2605)", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        SettingsStore.setDumbMode(this, on);
+        applyAppMode();
+        Toast.makeText(this, on ? "Dumb mode: ON" : "Dumb mode: OFF",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void showAppDetails(AppInfo app) {
+        if (app == null) return;
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", app.packageName, null)));
+        } catch (Exception e) {
+            Toast.makeText(this, "No app info", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Launches the app assigned to a digit, returns false if none. */
+    private boolean speedDialLaunch(int digit) {
+        String pkg = SettingsStore.speedDial(this).get(digit);
+        if (pkg == null) return false;
+        launchByPackage(pkg);
+        return true;
     }
 
     // ---------------------------------------------------------------- modes
@@ -487,9 +654,17 @@ public class LauncherActivity extends Activity {
     private void openMenuContext() {
         prevMode = mode;
         mode = Mode.CONTEXT;
+        contextKind = 0;
         List<String> items = new ArrayList<>();
-        if (menuView.focusedApp() != null) items.add("App info");
+        AppInfo f = menuView.focusedApp();
+        if (f != null) {
+            items.add(favSet.contains(f.packageName) ? "\u2606 Unfavorite" : "\u2605 Favorite");
+            items.add("Speed dial\u2026");
+        }
+        items.add("App info");
+        items.add("Hide app");
         items.add("Reorder");
+        items.add("Dumb mode: " + (SettingsStore.dumbMode(this) ? "On" : "Off"));
         items.add(SettingsStore.monochromeIcons(this)
                 ? "Icon style: Monochrome" : "Icon style: Original");
         items.add(iconPackLabel());
@@ -499,14 +674,92 @@ public class LauncherActivity extends Activity {
         contextView.open(items);
     }
 
+    /** Digit picker for assigning the focused app to keys 2-9. */
+    private void openSpeedDialContext(AppInfo app) {
+        if (app == null) return;
+        mode = Mode.CONTEXT;
+        contextKind = 1;
+        speedDigitApp = app;
+        java.util.Map<Integer, String> sd = SettingsStore.speedDial(this);
+        List<String> items = new ArrayList<>();
+        for (int d = 2; d <= 9; d++) {
+            String name = "\u2014"; // em dash = unassigned
+            String pkg = sd.get(d);
+            if (pkg != null) {
+                for (AppInfo a : loadedApps) {
+                    if (a.packageName.equals(pkg)) {
+                        name = a.label;
+                        break;
+                    }
+                }
+            }
+            items.add(d + ": " + name);
+        }
+        contextView.open(items);
+    }
+
     private void closeContext() {
         contextView.close();
         mode = prevMode;
     }
 
-    private void handleContextItem(String item) {
+    private void handleContextItem(int index, String item) {
         AppInfo focused = menuView.focusedApp();
         closeContext();
+        if (contextKind == 1) {
+            // speed-dial picker: rows are digits 2..9 in order
+            if (speedDigitApp != null) {
+                int digit = 2 + index;
+                SettingsStore.setSpeedDial(this, digit, speedDigitApp.packageName);
+                Toast.makeText(this, digit + " \u2192 " + speedDigitApp.label,
+                        Toast.LENGTH_SHORT).show();
+            }
+            speedDigitApp = null;
+            contextKind = 0;
+            return;
+        }
+        if (contextKind == 2) {
+            // unhide picker: choosing an app opens a small action menu
+            contextKind = 0;
+            String pkg = (index < hiddenList.size()) ? hiddenList.get(index) : null;
+            if (pkg != null) {
+                hiddenActionPkg = pkg;
+                mode = Mode.CONTEXT;
+                contextKind = 3;
+                List<String> opts = new ArrayList<>();
+                opts.add("Open app");
+                opts.add("Unhide");
+                contextView.open(opts);
+            }
+            return;
+        }
+        if (contextKind == 3) {
+            // hidden-app action menu: 0 = open, 1 = unhide
+            contextKind = 0;
+            String pkg = hiddenActionPkg;
+            hiddenActionPkg = null;
+            if (pkg == null) return;
+            if (index == 0) {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li == null) {
+                    Toast.makeText(this, "Can't open this app", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                li.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(li);
+                return;
+            }
+            List<String> hidden = new ArrayList<>(SettingsStore.getHidden(this));
+            hidden.remove(pkg);
+            SettingsStore.setHidden(this, hidden);
+            Toast.makeText(this, "Unhidden", Toast.LENGTH_SHORT).show();
+            applyAppMode();
+            // reopen the picker so several apps can be managed in one go;
+            // if the list is now empty it just toasts and returns to settings
+            openHiddenContext();
+            return;
+        }
+        contextKind = 0;
         if (item.startsWith("Icon pack:")) {
             cycleIconPack();
             return;
@@ -515,13 +768,23 @@ public class LauncherActivity extends Activity {
             cycleWallpaper();
             return;
         }
+        if (item.startsWith("Dumb mode:")) {
+            toggleDumbMode();
+            return;
+        }
         switch (item) {
+            case "\u2605 Favorite":
+            case "\u2606 Unfavorite":
+                toggleFavorite(focused);
+                break;
+            case "Speed dial\u2026":
+                openSpeedDialContext(focused);
+                break;
             case "App info":
-                if (focused != null) {
-                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", focused.packageName, null));
-                    startActivity(i);
-                }
+                showAppDetails(focused);
+                break;
+            case "Hide app":
+                toggleHidden(focused);
                 break;
             case "T9 search":
                 openT9();
@@ -546,32 +809,67 @@ public class LauncherActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        boolean center = isCenterKey(keyCode);
+        // overlays must not act on the center key's auto-repeats: one hold
+        // would otherwise fire a select per repeat (e.g. unhide a whole
+        // list, toggle a tile dozens of times)
+        boolean centerRepeat = center && event.getRepeatCount() > 0;
         switch (mode) {
             case IDLE:
-                return onIdleKey(keyCode);
+                return onIdleKey(keyCode, event);
             case MENU:
                 return onMenuKey(keyCode, event);
-            case CONTEXT:
-                return contextView.onKey(keyCode);
-            case T9:
-                return t9View.onKey(keyCode);
-            case NOTIF:
-                return notifCenter.onKey(keyCode);
-            case SETTINGS:
-                return settingsView.onKey(keyCode);
+            case CONTEXT: {
+                if (centerRepeat) return true;
+                boolean handled = contextView.onKey(keyCode);
+                if (handled && center) suppressCenterUp = true;
+                return handled;
+            }
+            case T9: {
+                if (centerRepeat) return true;
+                boolean handled = t9View.onKey(keyCode);
+                if (handled && center) suppressCenterUp = true;
+                return handled;
+            }
+            case NOTIF: {
+                if (centerRepeat) return true;
+                boolean handled = notifCenter.onKey(keyCode);
+                if (handled && center) suppressCenterUp = true;
+                return handled;
+            }
+            case SETTINGS: {
+                if (centerRepeat) return true;
+                boolean handled = settingsView.onKey(keyCode);
+                if (handled && center) suppressCenterUp = true;
+                return handled;
+            }
         }
         return super.onKeyDown(keyCode, event);
     }
 
-    private boolean onIdleKey(int keyCode) {
+    private static boolean isCenterKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER;
+    }
+
+    private boolean onIdleKey(int keyCode, KeyEvent event) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 openNotificationCenter();
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
+                showMenu();
+                return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                showMenu();
+                // short press = open grid, hold = toggle dumb mode.
+                // Both handled on key-up; here we only track holds.
+                if (event.getRepeatCount() == 0) {
+                    centerLong = false;
+                    suppressCenterUp = false; // our key-up will handle it
+                } else {
+                    centerLong = true;
+                }
                 return true;
             case KeyEvent.KEYCODE_MENU:
                 openNotificationCenter();
@@ -583,7 +881,47 @@ public class LauncherActivity extends Activity {
                 // already home: stay here
                 return true;
         }
+        // speed dial: digits 2-9 launch assigned apps
+        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9
+                && event.getRepeatCount() == 0) {
+            speedDialLaunch(keyCode - KeyEvent.KEYCODE_0);
+            return true;
+        }
         return false;
+    }
+
+    /** Center-key release: short press vs. long-press action (tracked in onKeyDown). */
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (!isCenterKey(keyCode)) return super.onKeyUp(keyCode, event);
+
+        // the press was consumed by an overlay (context menu, T9, shade,
+        // settings) — swallow the release so it can't launch anything
+        if (suppressCenterUp) {
+            suppressCenterUp = false;
+            return true;
+        }
+
+        switch (mode) {
+            case MENU:
+                if (menuView.isReorder()) {
+                    menuView.launch(); // pick/drop, long-press means nothing here
+                } else if (centerLong) {
+                    showAppDetails(menuView.focusedApp());
+                } else {
+                    menuView.launch();
+                }
+                return true;
+            case IDLE:
+                if (centerLong) {
+                    toggleDumbMode();
+                } else {
+                    showMenu();
+                }
+                return true;
+            default:
+                return super.onKeyUp(keyCode, event);
+        }
     }
 
     private boolean onMenuKey(int keyCode, KeyEvent event) {
@@ -601,7 +939,13 @@ public class LauncherActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                if (event.getRepeatCount() == 0) menuView.launch();
+                // short press = launch, hold = app info (both on key-up)
+                if (event.getRepeatCount() == 0) {
+                    centerLong = false;
+                    suppressCenterUp = false; // our key-up will handle it
+                } else {
+                    centerLong = true;
+                }
                 return true;
             case KeyEvent.KEYCODE_MENU:
                 openMenuContext();

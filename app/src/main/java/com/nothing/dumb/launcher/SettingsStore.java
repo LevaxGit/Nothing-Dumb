@@ -15,6 +15,10 @@ public final class SettingsStore {
     private static final String KEY_ORDER = "app_order";
     private static final String KEY_WALLPAPER = "wallpaper";
     private static final String KEY_ICON_PACK = "icon_pack";
+    private static final String KEY_FAVS = "favorites";
+    private static final String KEY_DUMB = "dumb_mode";
+    private static final String KEY_SPEED = "speed_dial";
+    private static final String KEY_HIDDEN = "hidden_apps";
 
     private SettingsStore() {
     }
@@ -63,6 +67,73 @@ public final class SettingsStore {
     /** Wipes every saved launcher setting (order, pack, wallpaper, style). */
     public static void reset(Context c) {
         prefs(c).edit().clear().apply();
+    }
+
+    /** Comma-separated favorite package names, in star order. */
+    public static List<String> getFavorites(Context c) {
+        String s = prefs(c).getString(KEY_FAVS, null);
+        List<String> out = new ArrayList<>();
+        if (s != null && !s.isEmpty()) {
+            for (String p : s.split(",")) out.add(p);
+        }
+        return out;
+    }
+
+    public static void setFavorites(Context c, List<String> favs) {
+        prefs(c).edit().putString(KEY_FAVS, TextUtils.join(",", favs)).apply();
+    }
+
+    /** Dumb mode: grid shows only favorites. */
+    public static boolean dumbMode(Context c) {
+        return prefs(c).getBoolean(KEY_DUMB, false);
+    }
+
+    public static void setDumbMode(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_DUMB, on).apply();
+    }
+
+    /** Speed dial: digit 2..9 -> package name. */
+    public static java.util.Map<Integer, String> speedDial(Context c) {
+        java.util.Map<Integer, String> m = new java.util.HashMap<>();
+        String s = prefs(c).getString(KEY_SPEED, "");
+        if (!s.isEmpty()) {
+            for (String pair : s.split(",")) {
+                String[] parts = pair.split(":", 2);
+                if (parts.length == 2) {
+                    try {
+                        m.put(Integer.parseInt(parts[0]), parts[1]);
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+        return m;
+    }
+
+    public static void setSpeedDial(Context c, int digit, String pkg) {
+        java.util.Map<Integer, String> m = speedDial(c);
+        if (pkg == null || pkg.isEmpty()) m.remove(digit);
+        else m.put(digit, pkg);
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<Integer, String> e : m.entrySet()) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(e.getKey()).append(':').append(e.getValue());
+        }
+        prefs(c).edit().putString(KEY_SPEED, sb.toString()).apply();
+    }
+
+    /** Package names hidden from the grid and T9 search. */
+    public static List<String> getHidden(Context c) {
+        String s = prefs(c).getString(KEY_HIDDEN, null);
+        List<String> out = new ArrayList<>();
+        if (s != null && !s.isEmpty()) {
+            for (String p : s.split(",")) out.add(p);
+        }
+        return out;
+    }
+
+    public static void setHidden(Context c, List<String> hidden) {
+        prefs(c).edit().putString(KEY_HIDDEN, TextUtils.join(",", hidden)).apply();
     }
 
     private static SharedPreferences prefs(Context c) {

@@ -30,6 +30,7 @@ public class SettingsView extends View {
     private Callbacks callbacks;
     private List<String[]> items = new ArrayList<>(); // {label, value}
     private int sel = 0;
+    private int scroll = 0;
 
     public SettingsView(Context c) {
         this(c, null);
@@ -46,6 +47,7 @@ public class SettingsView extends View {
     public void open(List<String[]> list) {
         items = (list == null) ? new ArrayList<String[]>() : list;
         sel = 0;
+        scroll = 0;
         setVisibility(VISIBLE);
         invalidate();
     }
@@ -67,12 +69,14 @@ public class SettingsView extends View {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (sel > 0) {
                     sel--;
+                    if (sel < scroll) scroll = sel;
                     invalidate();
                 }
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (sel < items.size() - 1) {
                     sel++;
+                    if (sel >= scroll + visibleRows()) scroll = sel - visibleRows() + 1;
                     invalidate();
                 }
                 return true;
@@ -96,6 +100,10 @@ public class SettingsView extends View {
         return s + "…";
     }
 
+    private int visibleRows() {
+        return Math.max(1, (getHeight() - BAR_H - HEADER_H) / ROW_H);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         int W = getWidth();
@@ -107,8 +115,8 @@ public class SettingsView extends View {
         c.drawText("SETTINGS", W / 2f, 20, th);
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
 
-        for (int i = 0; i < items.size(); i++) {
-            float y = HEADER_H + i * ROW_H;
+        for (int i = scroll; i < items.size(); i++) {
+            float y = HEADER_H + (i - scroll) * ROW_H;
             if (y + ROW_H > H - BAR_H) break;
             boolean focused = (i == sel);
 

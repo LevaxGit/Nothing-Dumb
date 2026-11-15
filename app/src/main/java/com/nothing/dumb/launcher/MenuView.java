@@ -29,6 +29,7 @@ public class MenuView extends View {
 
     private Callbacks callbacks;
     private List<AppInfo> apps = Collections.emptyList();
+    private java.util.Set<String> starred = java.util.Collections.<String>emptySet();
     private int page = 0, row = 0, col = 0;
 
     // reorder mode state
@@ -53,6 +54,27 @@ public class MenuView extends View {
         row = 0;
         col = 0;
         invalidate();
+    }
+
+    /** Package names currently marked as favorites (red dot marker). */
+    public void setStarred(java.util.Set<String> pkgs) {
+        starred = (pkgs == null) ? java.util.Collections.<String>emptySet() : pkgs;
+        invalidate();
+    }
+
+    /** Places focus on the given package if present in the current list. */
+    public void focusPackage(String pkg) {
+        if (pkg == null) return;
+        for (int i = 0; i < apps.size(); i++) {
+            if (apps.get(i).packageName.equals(pkg)) {
+                page = i / (COLS * ROWS);
+                int within = i % (COLS * ROWS);
+                row = within / COLS;
+                col = within % COLS;
+                invalidate();
+                return;
+            }
+        }
     }
 
     public AppInfo focusedApp() {
@@ -213,6 +235,10 @@ public class MenuView extends View {
 
                 if (a.monoIcon != null) {
                     c.drawBitmap(a.monoIcon, x0 + (CELL_W - 32) / 2f, y0 + 8, null);
+                }
+                // favorites: small red dot, top-right of the cell
+                if (starred.contains(a.packageName)) {
+                    c.drawCircle(x0 + CELL_W - 10, y0 + 10, 2.5f, Ui.fill(Ui.RED));
                 }
                 Paint lp = Ui.text(11, focused ? Ui.FG : Ui.DIM, null);
                 lp.setTextAlign(Paint.Align.CENTER);

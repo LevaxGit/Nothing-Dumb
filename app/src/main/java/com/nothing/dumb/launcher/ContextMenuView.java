@@ -23,7 +23,7 @@ public class ContextMenuView extends View {
         void onSelect(int index, String item);
     }
 
-    private static final int ROW_H = 26;
+    private static final int ROW_H = 24;
     private static final int PANEL_W = 160;
     private static final int PAD = 6;
 
@@ -104,7 +104,7 @@ public class ContextMenuView extends View {
                 c.drawRect(x0 + 2, ry, x0 + PANEL_W - 2, ry + ROW_H, Ui.fill(Ui.FG));
             }
             tp.setColor(focused ? Ui.BG : Ui.FG);
-            c.drawText(items.get(i), x0 + 14, ry + 17, tp);
+            c.drawText(items.get(i), x0 + 14, ry + 16, tp);
             if (focused) {
                 c.drawCircle(x0 + 8, ry + ROW_H / 2f, 2.5f, Ui.fill(Ui.RED));
             }
