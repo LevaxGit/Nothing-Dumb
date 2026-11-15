@@ -53,6 +53,7 @@ public class LauncherActivity extends Activity {
     private java.util.Set<String> favSet = java.util.Collections.<String>emptySet();
     private int unseenCount = 0;
     private TelephonyManager telephony;
+    private TelephonyManager simTelephony; // active-subscription instance
 
     // context menu state: 0 = app menu, 1 = speed-dial digit picker,
     // 2 = hidden-apps unhide picker
@@ -72,7 +73,7 @@ public class LauncherActivity extends Activity {
     private final PhoneStateListener phoneListener = new PhoneStateListener() {
         @Override
         public void onSignalStrengthsChanged(SignalStrength s) {
-            idleView.setSignal(s == null ? 0 : s.getLevel());
+            idleView.setSignal(s == null ? 0 : bestSignalLevel(s));
         }
 
         @Override
@@ -100,8 +101,11 @@ public class LauncherActivity extends Activity {
         public void onReceive(Context context, Intent intent) {
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            boolean chg = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
             if (level >= 0 && scale > 0) {
-                idleView.setBattery(level * 100 / scale);
+                idleView.setBattery(level * 100 / scale, chg);
             }
         }
     };
@@ -216,11 +220,20 @@ public class LauncherActivity extends Activity {
         registerReceiver(notifReceiver, new IntentFilter(NotificationListener.ACTION_CHANGED));
         telephony = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
         if (telephony != null) {
-            telephony.listen(phoneListener,
+            // dual-SIM MTK devices: the default TelephonyManager can report
+            // the wrong SIM slot, so listen on the active voice subscription
+            int subId = android.telephony.SubscriptionManager.getDefaultVoiceSubscriptionId();
+            if (subId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                subId = android.telephony.SubscriptionManager.getDefaultDataSubscriptionId();
+            }
+            simTelephony = (subId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+                    ? telephony.createForSubscriptionId(subId) : telephony;
+            simTelephony.listen(phoneListener,
                     PhoneStateListener.LISTEN_SIGNAL_STRENGTHS
                             | PhoneStateListener.LISTEN_SERVICE_STATE);
         }
         Ui.setWallpaper(SettingsStore.wallpaper(this));
+        menuView.setListMode(SettingsStore.listView(this));
         loadApps();
         findIconPacks();
     }
@@ -237,7 +250,8 @@ public class LauncherActivity extends Activity {
         } catch (Exception ignored) {
         }
         if (telephony != null) {
-            telephony.listen(phoneListener, PhoneStateListener.LISTEN_NONE);
+            TelephonyManager sim = (simTelephony != null) ? simTelephony : telephony;
+            sim.listen(phoneListener, PhoneStateListener.LISTEN_NONE);
         }
     }
 
@@ -364,6 +378,16 @@ public class LauncherActivity extends Activity {
         Toast.makeText(this, wallpaperLabel(), Toast.LENGTH_SHORT).show();
     }
 
+    private void cycleGridStyle() {
+        boolean toList = !SettingsStore.listView(this);
+        SettingsStore.setListView(this, toList);
+        AppInfo keep = menuView.focusedApp();
+        menuView.setListMode(toList);
+        menuView.focusPackage(keep == null ? null : keep.packageName);
+        Toast.makeText(this, toList ? "Grid style: List" : "Grid style: Grid",
+                Toast.LENGTH_SHORT).show();
+    }
+
     // ---------------------------------------------------------------- settings
 
     private void openSettings() {
@@ -397,6 +421,7 @@ public class LauncherActivity extends Activity {
         int w = SettingsStore.wallpaper(this);
         items.add(new String[]{"Wallpaper",
                 (w == 1) ? "Gray" : (w == 2) ? "Dot grid" : "Black"});
+        items.add(new String[]{"Grid style", SettingsStore.listView(this) ? "List" : "Grid"});
         items.add(new String[]{"Notifications", notifAccessGranted() ? "On" : "Off"});
         items.add(new String[]{"Dumb mode", SettingsStore.dumbMode(this) ? "On" : "Off"});
         items.add(new String[]{"Hidden apps",
@@ -424,7 +449,10 @@ public class LauncherActivity extends Activity {
             case 2:
                 cycleWallpaper();
                 break;
-            case 3: // notifications: open the system grant screen if needed
+            case 3: // grid style: grid <-> list
+                cycleGridStyle();
+                break;
+            case 4: // notifications: open the system grant screen if needed
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -432,17 +460,17 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 4: // dumb mode
+            case 5: // dumb mode
                 toggleDumbMode();
                 break;
-            case 5: // hidden apps: unhide picker
+            case 6: // hidden apps: unhide picker
                 openHiddenContext();
                 break;
-            case 6: // T9 search
+            case 7: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 7:
+            case 8:
                 resetSettings();
                 break;
             default:
@@ -454,6 +482,7 @@ public class LauncherActivity extends Activity {
     private void resetSettings() {
         SettingsStore.reset(this);
         Ui.setWallpaper(0);
+        menuView.setListMode(false);
         loadApps(); // rebuild alphabetical order + regenerate icons
         Toast.makeText(this, "Settings reset", Toast.LENGTH_SHORT).show();
     }
@@ -850,6 +879,44 @@ public class LauncherActivity extends Activity {
     private static boolean isCenterKey(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER;
+    }
+
+    /**
+     * This MTK 8.1 build's getLevel() under-reports when camped on LTE
+     * (the GSM fallback value dominates), so the bars read far too low.
+     * The LTE RSRP inside SignalStrength.toString() is correct, so derive
+     * the level from it when present; otherwise use getLevel().
+     */
+    private static int bestSignalLevel(SignalStrength s) {
+        int fallback = s.getLevel();
+        String raw = null;
+        try {
+            raw = s.toString().trim();
+            // strip a possible "MtkSignalStrength:"/"SignalStrength:" prefix
+            // so field indices match the documented order
+            int ci = raw.indexOf(": ");
+            String body = (ci >= 0) ? raw.substring(ci + 2) : raw;
+            String[] t = body.split(" ");
+            if (t.length > 8) {
+                int rsrp = Integer.parseInt(t[8].trim());
+                // rsrp in dBm, or Integer.MAX_VALUE when unknown
+                if (rsrp < 0) {
+                    int lvl;
+                    if (rsrp >= -95) lvl = 4;
+                    else if (rsrp >= -105) lvl = 3;
+                    else if (rsrp >= -115) lvl = 2;
+                    else if (rsrp >= -125) lvl = 1;
+                    else lvl = 0;
+                    android.util.Log.i("IdleSignal",
+                            "rsrp=" + rsrp + " -> " + lvl + " bars (getLevel()="
+                                    + fallback + ")");
+                    return lvl;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        android.util.Log.i("IdleSignal", "fallback=" + fallback + " raw=" + raw);
+        return fallback;
     }
 
     private boolean onIdleKey(int keyCode, KeyEvent event) {

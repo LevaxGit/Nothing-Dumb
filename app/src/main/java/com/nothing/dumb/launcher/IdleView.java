@@ -22,6 +22,8 @@ public class IdleView extends View {
     private static final int BAR_H = 26; // softkey bar height
 
     private int batteryLevel = 80;
+    private boolean charging = false;
+    private boolean blink = false;      // charge-fill blink phase
     private int signalLevel = 0;        // 0..4, from the modem
     private boolean serviceOk = true;   // false = airplane mode / no service
     private boolean unseen = false;     // unread notifications dot
@@ -33,8 +35,10 @@ public class IdleView extends View {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            if (charging) blink = !blink;
             invalidate();
-            handler.postDelayed(this, 5000);
+            // fast blink while charging, slow clock refresh otherwise
+            handler.postDelayed(this, charging ? 500 : 5000);
         }
     };
     private final Runnable hideBanner = new Runnable() {
@@ -53,11 +57,17 @@ public class IdleView extends View {
         super(c, a);
     }
 
-    public void setBattery(int level) {
-        if (level >= 0 && level != batteryLevel) {
-            batteryLevel = level;
-            if (isShown()) invalidate();
+    public void setBattery(int level, boolean chg) {
+        boolean changed = (level >= 0 && level != batteryLevel) || chg != charging;
+        if (chg != charging) {
+            charging = chg;
+            blink = false;
+            // restart the tick so the blink starts right away
+            handler.removeCallbacks(tick);
+            handler.post(tick);
         }
+        if (level >= 0) batteryLevel = level;
+        if (changed && isShown()) invalidate();
     }
 
     /** 0..4 signal bars from the modem. */
@@ -152,17 +162,25 @@ public class IdleView extends View {
             c.drawText(t, 20, 36, bp);
         }
 
-        // battery, top right
+        // battery, top right: percentage + glyph (blinks while charging,
+        // red when low)
         float bw = 16, bh = 9;
         float bxx = W - 10 - bw, byy = 5;
+        Paint bpct = Ui.text(10, Ui.DIM, null);
+        bpct.setTextAlign(Paint.Align.RIGHT);
+        c.drawText(batteryLevel + "%", bxx - 4, byy + 8, bpct);
         Paint outline = Ui.fill(Ui.FG);
         outline.setStyle(Paint.Style.STROKE);
         outline.setStrokeWidth(1.5f);
         c.drawRect(bxx, byy, bxx + bw, byy + bh, outline);
         outline.setStyle(Paint.Style.FILL);
         c.drawRect(bxx + bw + 1, byy + 2.5f, bxx + bw + 3, byy + bh - 2.5f, fg); // nub
+        Paint fillP = fg;
+        if (charging && !blink) fillP = dim;
+        else if (batteryLevel <= 15 && !charging) fillP = Ui.fill(Ui.RED);
         float frac = batteryLevel / 100f;
-        c.drawRect(bxx + 1.5f, byy + 1.5f, bxx + 1.5f + (bw - 3) * frac, byy + bh - 1.5f, fg);
+        c.drawRect(bxx + 1.5f, byy + 1.5f, bxx + 1.5f + (bw - 3) * frac,
+                byy + bh - 1.5f, fillP);
 
         // ---- big NDot clock
         Paint clock = Ui.text(46, Ui.FG, Ui.NDOT);

@@ -19,6 +19,7 @@ public final class SettingsStore {
     private static final String KEY_DUMB = "dumb_mode";
     private static final String KEY_SPEED = "speed_dial";
     private static final String KEY_HIDDEN = "hidden_apps";
+    private static final String KEY_LISTVIEW = "grid_list_view";
 
     private SettingsStore() {
     }
@@ -120,6 +121,15 @@ public final class SettingsStore {
             sb.append(e.getKey()).append(':').append(e.getValue());
         }
         prefs(c).edit().putString(KEY_SPEED, sb.toString()).apply();
+    }
+
+    /** true = vertical list menu instead of the 3x4 grid. */
+    public static boolean listView(Context c) {
+        return prefs(c).getBoolean(KEY_LISTVIEW, false);
+    }
+
+    public static void setListView(Context c, boolean b) {
+        prefs(c).edit().putBoolean(KEY_LISTVIEW, b).apply();
     }
 
     /** Package names hidden from the grid and T9 search. */

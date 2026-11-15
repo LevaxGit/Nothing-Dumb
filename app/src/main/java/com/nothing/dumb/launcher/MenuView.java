@@ -26,11 +26,17 @@ public class MenuView extends View {
     private static final int CELL_W = 80, CELL_H = 62;
     private static final int GRID_TOP = 46, GRID_BOTTOM = 294; // 46 + 4*62
     private static final int BAR_H = 26;
+    // list mode
+    private static final int LIST_ROWS = 7, LIST_ROW_H = 34;
 
     private Callbacks callbacks;
     private List<AppInfo> apps = Collections.emptyList();
     private java.util.Set<String> starred = java.util.Collections.<String>emptySet();
     private int page = 0, row = 0, col = 0;
+    private boolean listMode = false;
+    private int listSel = 0, listScroll = 0;
+    private final android.graphics.Paint iconPaint =
+            new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
 
     // reorder mode state
     private boolean reorder = false;
@@ -53,6 +59,20 @@ public class MenuView extends View {
         page = 0;
         row = 0;
         col = 0;
+        listSel = 0;
+        listScroll = 0;
+        invalidate();
+    }
+
+    /** Switches between the 3x4 grid and a vertical S30-style list. */
+    public void setListMode(boolean b) {
+        if (listMode == b) return;
+        listMode = b;
+        page = 0;
+        row = 0;
+        col = 0;
+        listSel = 0;
+        listScroll = 0;
         invalidate();
     }
 
@@ -67,14 +87,25 @@ public class MenuView extends View {
         if (pkg == null) return;
         for (int i = 0; i < apps.size(); i++) {
             if (apps.get(i).packageName.equals(pkg)) {
-                page = i / (COLS * ROWS);
-                int within = i % (COLS * ROWS);
-                row = within / COLS;
-                col = within % COLS;
+                if (listMode) {
+                    listSel = i;
+                    adjustListScroll();
+                } else {
+                    page = i / (COLS * ROWS);
+                    int within = i % (COLS * ROWS);
+                    row = within / COLS;
+                    col = within % COLS;
+                }
                 invalidate();
                 return;
             }
         }
+    }
+
+    private void adjustListScroll() {
+        if (listSel < listScroll) listScroll = listSel;
+        if (listSel >= listScroll + LIST_ROWS) listScroll = listSel - LIST_ROWS + 1;
+        if (listScroll < 0) listScroll = 0;
     }
 
     public AppInfo focusedApp() {
@@ -83,6 +114,7 @@ public class MenuView extends View {
     }
 
     private int focusIndex() {
+        if (listMode) return listSel;
         return page * (COLS * ROWS) + row * COLS + col;
     }
 
@@ -92,11 +124,32 @@ public class MenuView extends View {
     }
 
     private int pageCount() {
-        return Math.max(1, (apps.size() + COLS * ROWS - 1) / (COLS * ROWS));
+        int per = listMode ? LIST_ROWS : COLS * ROWS;
+        return Math.max(1, (apps.size() + per - 1) / per);
     }
 
     /** D-pad navigation. Wraps across page edges, S30 style. */
     public void move(int keyCode) {
+        if (listMode) {
+            int n = apps.size();
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (listSel > 0) listSel--;
+                    break;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (listSel < n - 1) listSel++;
+                    break;
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    listSel = Math.max(0, listSel - LIST_ROWS);
+                    break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    listSel = Math.min(n - 1, listSel + LIST_ROWS);
+                    break;
+            }
+            adjustListScroll();
+            invalidate();
+            return;
+        }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 if (col > 0) col--;
@@ -207,12 +260,19 @@ public class MenuView extends View {
 
         // ---- page indicator dots
         int pc = pageCount();
+        int curPage = listMode ? listSel / LIST_ROWS : page;
         if (pc > 1) {
             for (int i = 0; i < pc; i++) {
                 float cx = W / 2f + (i - (pc - 1) / 2f) * 10;
-                Paint pd = (i == page) ? Ui.fill(Ui.RED) : Ui.fill(Ui.DIM);
+                Paint pd = (i == curPage) ? Ui.fill(Ui.RED) : Ui.fill(Ui.DIM);
                 c.drawCircle(cx, 37, 2, pd);
             }
+        }
+
+        if (listMode) {
+            drawList(c, W);
+            drawSoftkeys(c, W, H);
+            return;
         }
 
         // ---- grid separators (dotted)
@@ -267,11 +327,61 @@ public class MenuView extends View {
         }
 
         // ---- softkey bar
+        drawSoftkeys(c, W, H);
+    }
+
+    private void drawSoftkeys(Canvas c, int W, int H) {
         Ui.dottedLine(c, 6, GRID_BOTTOM + 1, W - 6, GRID_BOTTOM + 1, Ui.DIM);
         Ui.drawHamburger(c, 7, H - BAR_H + 6, Ui.fill(Ui.FG));
         Paint sk = Ui.text(11, Ui.FG, Ui.NDOT);
         sk.setTextAlign(Paint.Align.CENTER);
         c.drawText("SELECT", W / 2f, H - 9, sk);
         Ui.drawChevronLeft(c, W - 10, H - BAR_H / 2f, Ui.fill(Ui.FG));
+    }
+
+    /** Vertical S30 list: inverted focus row, icon + label per row. */
+    private void drawList(Canvas c, int W) {
+        int n = apps.size();
+        for (int i = listScroll; i < n && i < listScroll + LIST_ROWS; i++) {
+            AppInfo a = apps.get(i);
+            float y = GRID_TOP + (i - listScroll) * LIST_ROW_H;
+            boolean focused = (i == listSel);
+
+            if (focused) {
+                c.drawRect(0, y, W, y + LIST_ROW_H, Ui.fill(Ui.FG));
+            } else {
+                Ui.dottedLine(c, 6, y, W - 6, y, Ui.DIM);
+            }
+
+            if (a.monoIcon != null) {
+                c.drawBitmap(a.monoIcon, null,
+                        new RectF(8, y + 4, 32, y + 28), iconPaint);
+            }
+            Paint lp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
+            lp.setTextAlign(Paint.Align.LEFT);
+            c.drawText(ellipsizeList(lp, a.label, W - 56), 40, y + 22, lp);
+
+            if (starred.contains(a.packageName)) {
+                c.drawCircle(W - 14, y + LIST_ROW_H / 2f, 2.5f,
+                        Ui.fill(focused ? Ui.BG : Ui.RED));
+            }
+            if (reorder && carryIdx >= 0 && i == carryIdx) {
+                c.drawCircle(W - 26, y + LIST_ROW_H / 2f, 3,
+                        Ui.fill(focused ? Ui.BG : Ui.RED));
+            }
+        }
+        if (n == 0) {
+            Paint np = Ui.text(12, Ui.DIM, Ui.NDOT);
+            np.setTextAlign(Paint.Align.CENTER);
+            c.drawText("NO APPS", W / 2f, GRID_TOP + 40, np);
+        }
+    }
+
+    private String ellipsizeList(Paint p, String s, float maxWidth) {
+        if (p.measureText(s) <= maxWidth) return s;
+        while (s.length() > 1 && p.measureText(s + "…") > maxWidth) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s + "…";
     }
 }
