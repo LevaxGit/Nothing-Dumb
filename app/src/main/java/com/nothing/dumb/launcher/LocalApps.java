@@ -15,6 +15,9 @@ public final class LocalApps {
     public static final String CALCULATOR = "local:calculator";
     public static final String NOTES = "local:notes";
     public static final String SNAKE = "local:snake";
+    public static final String MUSIC = "local:music";
+    public static final String CONTACTS = "local:contacts";
+    public static final String CALLLOG = "local:calllog";
 
     private LocalApps() {
     }
@@ -24,6 +27,9 @@ public final class LocalApps {
         apps.add(new AppInfo(CALCULATOR, "Calculator", null));
         apps.add(new AppInfo(NOTES, "Notes", null));
         apps.add(new AppInfo(SNAKE, "Snake", null));
+        apps.add(new AppInfo(MUSIC, "Music player", null));
+        apps.add(new AppInfo(CONTACTS, "Contacts", null));
+        apps.add(new AppInfo(CALLLOG, "Call log", null));
     }
 
     /** true if the package belongs to a built-in app. */
@@ -48,5 +54,18 @@ public final class LocalApps {
 
         /** Set by the activity; invoke to exit back to the menu. */
         void setOnClose(Runnable r);
+    }
+
+    /**
+     * Optional extras for built-ins that need runtime permissions or
+     * cleanup. Implemented only by the views that need it; the activity
+     * routes events via instanceof.
+     */
+    public interface LocalExtras {
+        /** Result of the runtime permission this view requested. */
+        void onPermissionsResult(boolean granted);
+
+        /** Activity is being destroyed (release players etc.). */
+        void onActivityDestroy();
     }
 }

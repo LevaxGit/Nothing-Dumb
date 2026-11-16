@@ -122,4 +122,22 @@ public final class Ui {
         }
         p.setStyle(Paint.Style.FILL);
     }
+
+    /** Standard softkey bar: hamburger + center label + back chevron. */
+    public static void softkeyBar(Canvas c, int w, int h,
+            String center, String right) {
+        dottedLine(c, 6, h - 26, w - 6, h - 26, DIM);
+        drawHamburger(c, 7, h - 20, fill(FG));
+        if (center != null && !center.isEmpty()) {
+            Paint sk = text(10, FG, NDOT);
+            sk.setTextAlign(Paint.Align.CENTER);
+            c.drawText(center, w / 2f, h - 9, sk);
+        }
+        if (right != null && !right.isEmpty()) {
+            Paint sk2 = text(10, FG, NDOT);
+            sk2.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(right, w - 18, h - 9, sk2);
+        }
+        drawChevronLeft(c, w - 10, h - 13, fill(FG));
+    }
 }

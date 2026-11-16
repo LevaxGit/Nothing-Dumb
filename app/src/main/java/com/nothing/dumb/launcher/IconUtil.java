@@ -102,6 +102,37 @@ public final class IconUtil {
                     c.drawCircle(6, 25, 2.5f, red);
                     break;
                 }
+                case LocalApps.MUSIC: {
+                    // double eighth-note
+                    stroke.setStrokeWidth(2.5f);
+                    c.drawLine(12, 6, 12, 23, stroke);
+                    c.drawLine(20, 6, 20, 21, stroke);
+                    stroke.setStrokeWidth(3.5f);
+                    c.drawLine(12, 6, 20, 8, stroke);   // beam
+                    c.drawCircle(9.5f, 25, 3.5f, fill);
+                    c.drawCircle(17.5f, 23, 3.5f, fill);
+                    break;
+                }
+                case LocalApps.CONTACTS: {
+                    c.drawCircle(16, 11, 5.5f, stroke);
+                    // shoulders
+                    c.drawArc(new android.graphics.RectF(6, 17, 26, 37),
+                            180, 180, false, stroke);
+                    break;
+                }
+                case LocalApps.CALLLOG: {
+                    // handset curve + red missed-call dot
+                    stroke.setStrokeWidth(2.5f);
+                    c.drawArc(new android.graphics.RectF(6, 6, 26, 24),
+                            30, 120, false, stroke);
+                    c.drawCircle(7.5f, 19.5f, 3f, fill);
+                    c.drawCircle(24.5f, 19.5f, 3f, fill);
+                    Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    red.setColor(Ui.RED);
+                    red.setStyle(Paint.Style.FILL);
+                    c.drawCircle(24, 26, 3.5f, red);
+                    break;
+                }
             }
             return b;
         } catch (Exception e) {

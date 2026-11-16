@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -52,6 +53,9 @@ public class LauncherActivity extends Activity {
     private CalculatorView calculatorView;
     private NotesView notesView;
     private SnakeView snakeView;
+    private MusicView musicView;
+    private ContactsView contactsView;
+    private CallLogView callLogView;
     private LocalApps.Local currentLocal;
     private Mode mode = Mode.IDLE;
     private Mode prevMode = Mode.IDLE;
@@ -133,6 +137,9 @@ public class LauncherActivity extends Activity {
         calculatorView = findViewById(R.id.calculatorView);
         notesView = findViewById(R.id.notesView);
         snakeView = findViewById(R.id.snakeView);
+        musicView = findViewById(R.id.musicView);
+        contactsView = findViewById(R.id.contactsView);
+        callLogView = findViewById(R.id.callLogView);
         menuView.setVisibility(View.GONE);
         contextView.setVisibility(View.GONE);
         t9View.setVisibility(View.GONE);
@@ -141,24 +148,21 @@ public class LauncherActivity extends Activity {
         calculatorView.setVisibility(View.GONE);
         notesView.setVisibility(View.GONE);
         snakeView.setVisibility(View.GONE);
-        calculatorView.setOnClose(new Runnable() {
+        musicView.setVisibility(View.GONE);
+        contactsView.setVisibility(View.GONE);
+        callLogView.setVisibility(View.GONE);
+        Runnable close = new Runnable() {
             @Override
             public void run() {
                 closeLocal();
             }
-        });
-        notesView.setOnClose(new Runnable() {
-            @Override
-            public void run() {
-                closeLocal();
-            }
-        });
-        snakeView.setOnClose(new Runnable() {
-            @Override
-            public void run() {
-                closeLocal();
-            }
-        });
+        };
+        calculatorView.setOnClose(close);
+        notesView.setOnClose(close);
+        snakeView.setOnClose(close);
+        musicView.setOnClose(close);
+        contactsView.setOnClose(close);
+        callLogView.setOnClose(close);
 
         menuView.setCallbacks(new MenuView.Callbacks() {
             @Override
@@ -271,8 +275,25 @@ public class LauncherActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (mode == Mode.LOCAL && currentLocal instanceof LocalApps.LocalExtras) {
+            ((LocalApps.LocalExtras) currentLocal)
+                    .onPermissionsResult(grantResults.length > 0
+                            && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (currentLocal instanceof LocalApps.LocalExtras) {
+            try {
+                ((LocalApps.LocalExtras) currentLocal).onActivityDestroy();
+            } catch (Exception ignored) {
+            }
+        }
         try {
             unregisterReceiver(batteryReceiver);
         } catch (Exception ignored) {
@@ -561,6 +582,12 @@ public class LauncherActivity extends Activity {
             app = notesView;
         } else if (LocalApps.SNAKE.equals(pkg)) {
             app = snakeView;
+        } else if (LocalApps.MUSIC.equals(pkg)) {
+            app = musicView;
+        } else if (LocalApps.CONTACTS.equals(pkg)) {
+            app = contactsView;
+        } else if (LocalApps.CALLLOG.equals(pkg)) {
+            app = callLogView;
         } else {
             mode = prevMode;
             restoreModeView();
@@ -653,7 +680,9 @@ public class LauncherActivity extends Activity {
         shownApps = shown;
         menuView.setApps(shown);
         menuView.focusPackage(keep == null ? null : keep.packageName);
-        t9View.setApps(shown);
+        // T9 always searches everything (except hidden apps): it is the
+        // escape hatch that finds non-favorites even in dumb mode
+        t9View.setApps(base);
     }
 
     private void toggleFavorite(AppInfo app) {
