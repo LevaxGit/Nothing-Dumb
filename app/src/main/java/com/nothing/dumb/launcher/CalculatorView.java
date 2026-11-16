@@ -1,0 +1,283 @@
+package com.nothing.dumb.launcher;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.AttributeSet;
+import android.view.KeyEvent;
+import android.view.View;
+
+import java.math.BigDecimal;
+import java.util.Locale;
+
+/**
+ * Built-in calculator, keypad-native:
+ *   digits 0-9 type · # = decimal point · * = ×
+ *   ↑ + · ↓ − · ← ÷ · → × · center = equals (hold = clear all)
+ *   ☰ = backspace · back = exit
+ */
+public class CalculatorView extends View implements LocalApps.Local {
+
+    private Runnable onClose;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private double acc = 0;
+    private char op = 0;          // 0 = none, else '+','-','*','/'
+    private String entry = "";    // what the user is typing
+    private boolean err = false;
+    private boolean justEvaluated = false;
+    private boolean centerHoldDone = false;
+
+    public CalculatorView(Context c) {
+        this(c, null);
+    }
+
+    public CalculatorView(Context c, AttributeSet a) {
+        super(c, a);
+    }
+
+    @Override
+    public void setOnClose(Runnable r) {
+        onClose = r;
+    }
+
+    @Override
+    public void open() {
+        clearAll();
+        setVisibility(VISIBLE);
+        invalidate();
+    }
+
+    @Override
+    public void close() {
+        setVisibility(GONE);
+    }
+
+    private void clearAll() {
+        acc = 0;
+        op = 0;
+        entry = "";
+        err = false;
+        justEvaluated = false;
+        invalidate();
+    }
+
+    private static double val(String s) {
+        try {
+            return Double.parseDouble(s);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Formats without trailing zeros; avoids binary-float noise. */
+    private static String fmt(double v) {
+        if (Double.isInfinite(v) || Double.isNaN(v)) return "ERR";
+        try {
+            String s = BigDecimal.valueOf(v).stripTrailingZeros().toPlainString();
+            if (s.length() > 13) s = String.format(Locale.US, "%.2f", v);
+            return s;
+        } catch (Exception e) {
+            return String.format(Locale.US, "%.2f", v);
+        }
+    }
+
+    /** Applies the pending operation; sets err on divide-by-zero/overflow. */
+    private double apply(double a, double b) {
+        switch (op) {
+            case '+': return a + b;
+            case '-': return a - b;
+            case '*': return a * b;
+            case '/':
+                if (b == 0) {
+                    err = true;
+                    return 0;
+                }
+                return a / b;
+        }
+        return b;
+    }
+
+    private void pressDigit(int d) {
+        if (err) clearAll();
+        if (justEvaluated) {
+            entry = "";
+            justEvaluated = false;
+        }
+        if (entry.length() >= 13) return;
+        entry = entry + d;
+        invalidate();
+    }
+
+    private void pressOp(char newOp) {
+        if (err) return;
+        if (!entry.isEmpty()) {
+            acc = apply(acc, val(entry));
+            if (err) {
+                entry = "";
+                op = 0;
+                invalidate();
+                return;
+            }
+            entry = "";
+        } else if (op == 0) {
+            acc = 0;
+        }
+        op = newOp;
+        justEvaluated = false;
+        invalidate();
+    }
+
+    private void equals() {
+        if (err || op == 0 || entry.isEmpty()) return;
+        acc = apply(acc, val(entry));
+        if (err) {
+            entry = "";
+            op = 0;
+            acc = 0;
+        } else {
+            entry = fmt(acc);
+            op = 0;
+            justEvaluated = true;
+        }
+        invalidate();
+    }
+
+    private void backspace() {
+        if (err) {
+            clearAll();
+            return;
+        }
+        if (!entry.isEmpty()) {
+            entry = entry.substring(0, entry.length() - 1);
+            invalidate();
+        }
+    }
+
+    @Override
+    public boolean onKey(int keyCode, KeyEvent event) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_0:
+            case KeyEvent.KEYCODE_1:
+            case KeyEvent.KEYCODE_2:
+            case KeyEvent.KEYCODE_3:
+            case KeyEvent.KEYCODE_4:
+            case KeyEvent.KEYCODE_5:
+            case KeyEvent.KEYCODE_6:
+            case KeyEvent.KEYCODE_7:
+            case KeyEvent.KEYCODE_8:
+            case KeyEvent.KEYCODE_9:
+                if (event.getRepeatCount() == 0) {
+                    pressDigit(keyCode - KeyEvent.KEYCODE_0);
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+                pressOp('+');
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                pressOp('-');
+                return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                pressOp('/');
+                return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_STAR:
+                pressOp('*');
+                return true;
+            case KeyEvent.KEYCODE_POUND:
+                if (!err && entry.length() < 13 && !entry.contains(".")) {
+                    if (justEvaluated) {
+                        entry = "";
+                        justEvaluated = false;
+                    }
+                    entry = entry.isEmpty() ? "0." : entry + ".";
+                    invalidate();
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                if (event.getRepeatCount() == 0) {
+                    centerHoldDone = false;
+                } else if (!centerHoldDone) {
+                    clearAll();       // hold center = clear everything
+                    centerHoldDone = true;
+                }
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                if (event.getRepeatCount() <= 1) backspace();
+                return true;
+            case KeyEvent.KEYCODE_BACK:
+                if (event.getRepeatCount() == 0 && onClose != null) onClose.run();
+                return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER) {
+            if (!centerHoldDone) equals();  // short press = equals
+            return true;
+        }
+        return false;
+    }
+
+    private static String opSymbol(char o) {
+        switch (o) {
+            case '*': return "\u00D7"; // ×
+            case '/': return "\u00F7"; // ÷
+            case '-': return "\u2212"; // −
+            default: return "+";
+        }
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int W = getWidth();
+        int H = getHeight();
+        c.drawBitmap(Ui.background(W, H), 0, 0, null);
+
+        Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
+        th.setTextAlign(Paint.Align.CENTER);
+        c.drawText("CALCULATOR", W / 2f, 20, th);
+        Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
+
+        // expression line (what has been computed so far)
+        Paint ep = Ui.text(11, Ui.DIM, null);
+        ep.setTextAlign(Paint.Align.RIGHT);
+        if (op != 0 && !err) {
+            String e = fmt(acc) + " " + opSymbol(op);
+            while (ep.measureText(e) > W - 28 && e.length() > 1) {
+                e = e.substring(e.length() - 1);
+            }
+            c.drawText(e, W - 14, 56, ep);
+        }
+
+        // main display
+        String main = err ? "ERR" : (entry.isEmpty() ? "0" : entry);
+        Paint mp = Ui.text(28, err ? Ui.RED : Ui.FG, Ui.NDOT);
+        mp.setTextAlign(Paint.Align.RIGHT);
+        String m = main;
+        while (mp.measureText(m) > W - 28 && m.length() > 1) {
+            m = m.substring(1); // keep the tail (right-aligned numbers)
+        }
+        c.drawText(m, W - 14, 108, mp);
+
+        // hint row
+        Paint hp = Ui.text(9, Ui.DIM, null);
+        hp.setTextAlign(Paint.Align.CENTER);
+        c.drawText("\u2191+  \u2212\u2193  \u00F7\u2190  \u2192\u00D7  * \u00D7  # .",
+                W / 2f, 150, hp);
+
+        // softkey bar
+        Ui.dottedLine(c, 6, H - 26, W - 6, H - 26, Ui.DIM);
+        Ui.drawHamburger(c, 7, H - 20, Ui.fill(Ui.FG));
+        Paint sk = Ui.text(10, Ui.FG, Ui.NDOT);
+        sk.setTextAlign(Paint.Align.CENTER);
+        c.drawText("EQUALS", W / 2f, H - 9, sk);
+        Ui.drawChevronLeft(c, W - 10, H - 13, Ui.fill(Ui.FG));
+    }
+}

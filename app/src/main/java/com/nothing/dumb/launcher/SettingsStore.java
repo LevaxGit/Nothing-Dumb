@@ -20,6 +20,8 @@ public final class SettingsStore {
     private static final String KEY_SPEED = "speed_dial";
     private static final String KEY_HIDDEN = "hidden_apps";
     private static final String KEY_LISTVIEW = "grid_list_view";
+    private static final String KEY_SCREEN_TIME = "screen_time";
+    private static final String KEY_SNAKE_HIGH = "snake_high";
 
     private SettingsStore() {
     }
@@ -130,6 +132,24 @@ public final class SettingsStore {
 
     public static void setListView(Context c, boolean b) {
         prefs(c).edit().putBoolean(KEY_LISTVIEW, b).apply();
+    }
+
+    /** true = show "minutes used today" on the idle screen. */
+    public static boolean screenTime(Context c) {
+        return prefs(c).getBoolean(KEY_SCREEN_TIME, false);
+    }
+
+    public static void setScreenTime(Context c, boolean b) {
+        prefs(c).edit().putBoolean(KEY_SCREEN_TIME, b).apply();
+    }
+
+    /** Snake high score. */
+    public static int snakeHigh(Context c) {
+        return prefs(c).getInt(KEY_SNAKE_HIGH, 0);
+    }
+
+    public static void setSnakeHigh(Context c, int v) {
+        prefs(c).edit().putInt(KEY_SNAKE_HIGH, v).apply();
     }
 
     /** Package names hidden from the grid and T9 search. */

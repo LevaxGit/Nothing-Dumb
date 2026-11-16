@@ -49,4 +49,63 @@ public final class IconUtil {
             return null;
         }
     }
+
+    /**
+     * Dot-matrix icon for a built-in app, drawn in code (32px, white on
+     * transparent, red accents like the rest of the UI).
+     */
+    public static Bitmap localIcon(String pkg) {
+        try {
+            Bitmap b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(0xFFFFFFFF);
+            fill.setStyle(Paint.Style.FILL);
+            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            stroke.setColor(0xFFFFFFFF);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(2f);
+
+            switch (pkg) {
+                case LocalApps.CALCULATOR:
+                    c.drawRoundRect(4, 2, 28, 30, 4, 4, stroke);
+                    c.drawRect(9, 6, 23, 11, fill);          // display
+                    c.drawRect(9, 15, 13, 19, fill);          // keys 2x2
+                    c.drawRect(19, 15, 23, 19, fill);
+                    c.drawRect(9, 22, 13, 26, fill);
+                    c.drawRect(19, 22, 23, 26, fill);
+                    break;
+                case LocalApps.NOTES: {
+                    c.drawRoundRect(6, 3, 26, 29, 3, 3, stroke);
+                    Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    dash.setColor(0xFFFFFFFF);
+                    dash.setStrokeWidth(2f);
+                    dash.setPathEffect(new android.graphics.DashPathEffect(
+                            new float[]{2.5f, 2f}, 0));
+                    c.drawLine(10, 12, 22, 12, dash);
+                    c.drawLine(10, 18, 22, 18, dash);
+                    c.drawLine(10, 24, 17, 24, dash);
+                    break;
+                }
+                case LocalApps.SNAKE: {
+                    // little snake path + red food dot
+                    int[][] cells = {
+                            {5, 6}, {10, 6}, {10, 11}, {15, 11}, {15, 16},
+                            {20, 16}, {20, 21}, {25, 21}};
+                    for (int[] cell : cells) {
+                        c.drawRect(cell[0] - 2, cell[1] - 2,
+                                cell[0] + 2, cell[1] + 2, fill);
+                    }
+                    Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    red.setColor(Ui.RED);
+                    red.setStyle(Paint.Style.FILL);
+                    c.drawCircle(6, 25, 2.5f, red);
+                    break;
+                }
+            }
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
+    }
 }

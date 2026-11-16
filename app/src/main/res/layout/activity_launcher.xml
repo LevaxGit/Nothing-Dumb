@@ -33,6 +33,26 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <!-- Built-in apps render between the settings page and the context menu;
+         the context menu must stay LAST for z-order (hidden-apps picker). -->
+    <com.nothing.dumb.launcher.CalculatorView
+        android:id="@+id/calculatorView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.NotesView
+        android:id="@+id/notesView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.SnakeView
+        android:id="@+id/snakeView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- Must stay LAST: in a FrameLayout, later children draw on top.
          The context menu overlays every screen, including the settings
          page (hidden-apps picker opens while settings is visible). -->

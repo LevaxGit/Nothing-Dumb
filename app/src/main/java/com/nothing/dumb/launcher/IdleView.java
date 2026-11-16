@@ -29,6 +29,7 @@ public class IdleView extends View {
     private boolean unseen = false;     // unread notifications dot
     private boolean bannerShowing = false;
     private String bannerText = null;
+    private int screenTimeMin = -1;     // -1 = hidden; app-usage minutes today
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.US);
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE dd.MM", Locale.US);
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -83,6 +84,14 @@ public class IdleView extends View {
     public void setServiceOk(boolean ok) {
         if (ok != serviceOk) {
             serviceOk = ok;
+            if (isShown()) invalidate();
+        }
+    }
+
+    /** App-usage minutes today; -1 hides the line. */
+    public void setScreenTime(int minutes) {
+        if (minutes != screenTimeMin) {
+            screenTimeMin = minutes;
             if (isShown()) invalidate();
         }
     }
@@ -191,6 +200,19 @@ public class IdleView extends View {
         Paint date = Ui.text(12, Ui.DIM, Ui.NDOT);
         date.setTextAlign(Paint.Align.CENTER);
         c.drawText(dateFmt.format(now).toUpperCase(Locale.US), W / 2f, 152, date);
+
+        // screen-time line ("USED 2H 5M"), enabled in settings
+        if (screenTimeMin >= 0) {
+            String st;
+            if (screenTimeMin >= 60) {
+                st = "USED " + (screenTimeMin / 60) + "H " + (screenTimeMin % 60) + "M";
+            } else {
+                st = "USED " + screenTimeMin + "M";
+            }
+            Paint stp = Ui.text(10, Ui.DIM, Ui.NDOT);
+            stp.setTextAlign(Paint.Align.CENTER);
+            c.drawText(st, W / 2f, 172, stp);
+        }
 
         // ---- decorative dot row
         float dotY = 196;

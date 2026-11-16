@@ -1,6 +1,9 @@
 package com.nothing.dumb.launcher;
 
 import android.app.Activity;
+import android.app.AppOpsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -21,6 +24,7 @@ import android.view.View;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 /**
@@ -36,7 +40,7 @@ import java.util.List;
  */
 public class LauncherActivity extends Activity {
 
-    private enum Mode {IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS}
+    private enum Mode {IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS, LOCAL}
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private IdleView idleView;
@@ -45,6 +49,10 @@ public class LauncherActivity extends Activity {
     private T9SearchView t9View;
     private NotificationCenterView notifCenter;
     private SettingsView settingsView;
+    private CalculatorView calculatorView;
+    private NotesView notesView;
+    private SnakeView snakeView;
+    private LocalApps.Local currentLocal;
     private Mode mode = Mode.IDLE;
     private Mode prevMode = Mode.IDLE;
     private volatile List<AppInfo> loadedApps = new ArrayList<>();
@@ -122,11 +130,35 @@ public class LauncherActivity extends Activity {
         t9View = findViewById(R.id.t9View);
         notifCenter = findViewById(R.id.notifCenter);
         settingsView = findViewById(R.id.settingsView);
+        calculatorView = findViewById(R.id.calculatorView);
+        notesView = findViewById(R.id.notesView);
+        snakeView = findViewById(R.id.snakeView);
         menuView.setVisibility(View.GONE);
         contextView.setVisibility(View.GONE);
         t9View.setVisibility(View.GONE);
         notifCenter.setVisibility(View.GONE);
         settingsView.setVisibility(View.GONE);
+        calculatorView.setVisibility(View.GONE);
+        notesView.setVisibility(View.GONE);
+        snakeView.setVisibility(View.GONE);
+        calculatorView.setOnClose(new Runnable() {
+            @Override
+            public void run() {
+                closeLocal();
+            }
+        });
+        notesView.setOnClose(new Runnable() {
+            @Override
+            public void run() {
+                closeLocal();
+            }
+        });
+        snakeView.setOnClose(new Runnable() {
+            @Override
+            public void run() {
+                closeLocal();
+            }
+        });
 
         menuView.setCallbacks(new MenuView.Callbacks() {
             @Override
@@ -259,6 +291,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        stopLocal();
         contextView.close();
         t9View.close();
         notifCenter.close();
@@ -271,6 +304,8 @@ public class LauncherActivity extends Activity {
             @Override
             public void run() {
                 final List<AppInfo> apps = AppRepository.loadApps(LauncherActivity.this);
+                // built-ins ride along as regular grid entries ("local:" pkgs)
+                LocalApps.addBuiltIns(apps);
                 applyOrder(apps);
                 main.post(new Runnable() {
                     @Override
@@ -306,6 +341,11 @@ public class LauncherActivity extends Activity {
                         : IconPacks.loadAppfilter(LauncherActivity.this, pack);
                 for (AppInfo a : loadedApps) {
                     Bitmap b = null;
+                    if (LocalApps.isLocal(a.packageName)) {
+                        // built-ins: in-code dot-matrix icon, no pack lookup
+                        a.monoIcon = IconUtil.localIcon(a.packageName);
+                        continue;
+                    }
                     String name = map.get(a.packageName);
                     if (name != null) {
                         b = IconPacks.packIcon(LauncherActivity.this, pack, name, 32);
@@ -422,6 +462,9 @@ public class LauncherActivity extends Activity {
         items.add(new String[]{"Wallpaper",
                 (w == 1) ? "Gray" : (w == 2) ? "Dot grid" : "Black"});
         items.add(new String[]{"Grid style", SettingsStore.listView(this) ? "List" : "Grid"});
+        boolean stOn = SettingsStore.screenTime(this);
+        items.add(new String[]{"Screen time",
+                stOn ? (usageAccessGranted() ? "On" : "Pending") : "Off"});
         items.add(new String[]{"Notifications", notifAccessGranted() ? "On" : "Off"});
         items.add(new String[]{"Dumb mode", SettingsStore.dumbMode(this) ? "On" : "Off"});
         items.add(new String[]{"Hidden apps",
@@ -452,7 +495,10 @@ public class LauncherActivity extends Activity {
             case 3: // grid style: grid <-> list
                 cycleGridStyle();
                 break;
-            case 4: // notifications: open the system grant screen if needed
+            case 4: // screen time counter
+                toggleScreenTime();
+                break;
+            case 5: // notifications: open the system grant screen if needed
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -460,17 +506,17 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 5: // dumb mode
+            case 6: // dumb mode
                 toggleDumbMode();
                 break;
-            case 6: // hidden apps: unhide picker
+            case 7: // hidden apps: unhide picker
                 openHiddenContext();
                 break;
-            case 7: // T9 search
+            case 8: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 8:
+            case 9:
                 resetSettings();
                 break;
             default:
@@ -488,10 +534,77 @@ public class LauncherActivity extends Activity {
     }
 
     private void launchApp(AppInfo app) {
+        if (LocalApps.isLocal(app.packageName)) {
+            openLocalApp(app.packageName);
+            return;
+        }
         Intent i = getPackageManager().getLaunchIntentForPackage(app.packageName);
         if (i != null) {
             i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             startActivity(i);
+        }
+    }
+
+    // ------------------------------------------------------- built-in apps
+
+    /** Opens a built-in ("local:") app full-screen inside the launcher. */
+    private void openLocalApp(String pkg) {
+        if (mode == Mode.LOCAL) return;
+        prevMode = mode;
+        mode = Mode.LOCAL;
+        menuView.setVisibility(View.GONE);
+        idleView.setVisibility(View.GONE);
+        LocalApps.Local app;
+        if (LocalApps.CALCULATOR.equals(pkg)) {
+            app = calculatorView;
+        } else if (LocalApps.NOTES.equals(pkg)) {
+            app = notesView;
+        } else if (LocalApps.SNAKE.equals(pkg)) {
+            app = snakeView;
+        } else {
+            mode = prevMode;
+            restoreModeView();
+            return;
+        }
+        currentLocal = app;
+        app.open();
+    }
+
+    private void closeLocal() {
+        if (currentLocal != null) {
+            currentLocal.close();
+            currentLocal = null;
+        }
+        if (prevMode == Mode.IDLE) {
+            showIdle();
+        } else {
+            menuView.setVisibility(View.VISIBLE);
+            mode = Mode.MENU;
+        }
+    }
+
+    /** Brings back whichever full-screen view owns prevMode. */
+    private void restoreModeView() {
+        switch (prevMode) {
+            case IDLE:
+                idleView.setVisibility(View.VISIBLE);
+                break;
+            case MENU:
+            case CONTEXT:
+            case T9:
+            case NOTIF:
+            case SETTINGS:
+            default:
+                menuView.setVisibility(View.VISIBLE);
+                break;
+        }
+    }
+
+    /** Stops any running built-in app (HOME pressed / new intent). */
+    private void stopLocal() {
+        if (currentLocal != null) {
+            currentLocal.close();
+            currentLocal = null;
         }
     }
 
@@ -616,6 +729,12 @@ public class LauncherActivity extends Activity {
 
     private void showAppDetails(AppInfo app) {
         if (app == null) return;
+        if (LocalApps.isLocal(app.packageName)) {
+            // built-ins have no system page; the long-press shortcut just
+            // launches them instead
+            launchByPackage(app.packageName);
+            return;
+        }
         try {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.fromParts("package", app.packageName, null)));
@@ -630,6 +749,97 @@ public class LauncherActivity extends Activity {
         if (pkg == null) return false;
         launchByPackage(pkg);
         return true;
+    }
+
+    // ---------------------------------------------------------------- screen time
+
+    private boolean usageAccessGranted() {
+        try {
+            AppOpsManager appOps =
+                    (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            int mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Recomputes today's app-usage minutes (background thread) for the idle screen. */
+    private void refreshScreenTime() {
+        if (!SettingsStore.screenTime(this) || !usageAccessGranted()) {
+            idleView.setScreenTime(-1);
+            return;
+        }
+        final long begin = System.currentTimeMillis();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int minutes = -1;
+                try {
+                    UsageStatsManager usm = (UsageStatsManager)
+                            getSystemService(Context.USAGE_STATS_SERVICE);
+                    Calendar cal = Calendar.getInstance();
+                    cal.set(Calendar.HOUR_OF_DAY, 0);
+                    cal.set(Calendar.MINUTE, 0);
+                    cal.set(Calendar.SECOND, 0);
+                    cal.set(Calendar.MILLISECOND, 0);
+                    List<UsageStats> stats = usm.queryUsageStats(
+                            UsageStatsManager.INTERVAL_DAILY,
+                            cal.getTimeInMillis(), System.currentTimeMillis());
+                    long total = 0;
+                    if (stats != null) {
+                        for (UsageStats s : stats) {
+                            // don't count staring at our own clock screen
+                            if (getPackageName().equals(s.getPackageName())) continue;
+                            total += Math.max(0, s.getTotalTimeInForeground());
+                        }
+                    }
+                    minutes = (int) (total / 60000);
+                } catch (Exception ignored) {
+                }
+                final int m = minutes;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        idleView.setScreenTime(m);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** Keeps the idle counter fresh while the clock is on screen. */
+    private final Runnable screenTimeTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mode != Mode.IDLE) return; // stops the loop until idle returns
+            refreshScreenTime();
+            main.postDelayed(this, 30000);
+        }
+    };
+
+    private void toggleScreenTime() {
+        boolean on = !SettingsStore.screenTime(this);
+        if (on && !usageAccessGranted()) {
+            SettingsStore.setScreenTime(this, true);
+            try {
+                startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+            } catch (Exception e) {
+                Toast.makeText(this, "No usage access screen", Toast.LENGTH_SHORT).show();
+            }
+            Toast.makeText(this, "Grant usage access", Toast.LENGTH_LONG).show();
+            return;
+        }
+        SettingsStore.setScreenTime(this, on);
+        if (on) {
+            main.postDelayed(screenTimeTick, 30000);
+            refreshScreenTime();
+        } else {
+            idleView.setScreenTime(-1);
+        }
+        Toast.makeText(this, on ? "Screen time: On" : "Screen time: Off",
+                Toast.LENGTH_SHORT).show();
     }
 
     // ---------------------------------------------------------------- modes
@@ -658,6 +868,10 @@ public class LauncherActivity extends Activity {
         mode = Mode.IDLE;
         menuView.setVisibility(View.GONE);
         idleView.setVisibility(View.VISIBLE);
+        refreshScreenTime();
+        // restart the 30 s refresh loop (it stops itself when leaving idle)
+        main.removeCallbacks(screenTimeTick);
+        main.postDelayed(screenTimeTick, 30000);
     }
 
     private void openNotificationCenter() {
@@ -673,6 +887,10 @@ public class LauncherActivity extends Activity {
     }
 
     private void launchByPackage(String pkg) {
+        if (LocalApps.isLocal(pkg)) {
+            openLocalApp(pkg);
+            return;
+        }
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
         if (i != null) {
             i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
@@ -769,13 +987,7 @@ public class LauncherActivity extends Activity {
             hiddenActionPkg = null;
             if (pkg == null) return;
             if (index == 0) {
-                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
-                if (li == null) {
-                    Toast.makeText(this, "Can't open this app", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                li.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                startActivity(li);
+                launchByPackage(pkg);
                 return;
             }
             List<String> hidden = new ArrayList<>(SettingsStore.getHidden(this));
@@ -872,6 +1084,11 @@ public class LauncherActivity extends Activity {
                 if (handled && center) suppressCenterUp = true;
                 return handled;
             }
+            case LOCAL:
+                // built-in apps manage their own hold/repeat semantics
+                // (hold center = clear / newline; long-press center in menu
+                // etc. is handled inside the view)
+                return currentLocal != null && currentLocal.onKey(keyCode, event);
         }
         return super.onKeyDown(keyCode, event);
     }
@@ -960,14 +1177,16 @@ public class LauncherActivity extends Activity {
     /** Center-key release: short press vs. long-press action (tracked in onKeyDown). */
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (!isCenterKey(keyCode)) return super.onKeyUp(keyCode, event);
-
-        // the press was consumed by an overlay (context menu, T9, shade,
-        // settings) — swallow the release so it can't launch anything
+        // a press consumed by an overlay must be swallowed even if that
+        // press launched us into a local app (mode changed in between)
         if (suppressCenterUp) {
             suppressCenterUp = false;
             return true;
         }
+        if (mode == Mode.LOCAL && currentLocal != null) {
+            return currentLocal.onKeyUp(keyCode, event);
+        }
+        if (!isCenterKey(keyCode)) return super.onKeyUp(keyCode, event);
 
         switch (mode) {
             case MENU:
