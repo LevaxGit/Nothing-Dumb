@@ -71,6 +71,24 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <com.nothing.dumb.launcher.PhotosView
+        android:id="@+id/photosView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.VideoPlayerView
+        android:id="@+id/videoPlayerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.nothing.dumb.launcher.ClockView
+        android:id="@+id/clockView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- Must stay LAST: in a FrameLayout, later children draw on top.
          The context menu overlays every screen, including the settings
          page (hidden-apps picker opens while settings is visible). -->

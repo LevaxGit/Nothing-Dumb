@@ -201,6 +201,49 @@ public final class IconUtil {
                     c.drawCircle(25.5f, 25.5f, 3f, red);
                     break;
                 }
+                case LocalApps.OTHER: {
+                    // S30 folder: tabbed folder outline, dotted contents
+                    c.drawRoundRect(3, 8, 29, 27, 3, 3, stroke);
+                    c.drawLine(3, 14, 29, 14, stroke);   // tab line
+                    c.drawLine(8, 8, 8, 14, stroke);
+                    // dots inside = "stuff in here"
+                    fill.setAlpha(255);
+                    c.drawCircle(11, 20, 1.6f, fill);
+                    c.drawCircle(16, 20, 1.6f, fill);
+                    c.drawCircle(21, 20, 1.6f, fill);
+                    break;
+                }
+                case LocalApps.PHOTOS: {
+                    // framed photo with a mountain + sun
+                    c.drawRect(5, 7, 27, 25, stroke);
+                    c.drawLine(9, 20, 14, 14, stroke);   // mountain side
+                    c.drawLine(14, 14, 18, 20, stroke);  // mountain other side
+                    c.drawCircle(21, 12, 2f, fill);      // sun
+                    break;
+                }
+                case LocalApps.VIDEO: {
+                    // film frame with play triangle
+                    c.drawRect(6, 8, 26, 24, stroke);
+                    for (int sy = 10; sy <= 22; sy += 6) {  // sprocket holes
+                        c.drawRect(8, sy, 10, sy + 2, fill);
+                        c.drawRect(22, sy, 24, sy + 2, fill);
+                    }
+                    android.graphics.Path tri = new android.graphics.Path();
+                    tri.moveTo(14, 12);
+                    tri.lineTo(20, 16);
+                    tri.lineTo(14, 20);
+                    tri.close();
+                    c.drawPath(tri, fill);
+                    break;
+                }
+                case LocalApps.CLOCK: {
+                    // analog clock face with hands
+                    c.drawCircle(16, 16, 10, stroke);
+                    c.drawLine(16, 16, 16, 9, stroke);   // minute hand
+                    c.drawLine(16, 16, 21, 18, stroke);  // hour hand
+                    c.drawCircle(16, 16, 1.5f, fill);
+                    break;
+                }
             }
             return b;
         } catch (Exception e) {

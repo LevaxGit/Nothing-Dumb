@@ -46,6 +46,12 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Clock app alarm: plays a ringtone even if the launcher was
+             killed in between (rescheduled at alarm-set time only). -->
+        <receiver
+            android:name=".ClockView$AlarmReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -31,6 +31,8 @@ public class MenuView extends View {
 
     private Callbacks callbacks;
     private List<AppInfo> apps = Collections.emptyList();
+    private List<AppInfo> folderApps = Collections.emptyList();
+    private boolean inFolder = false;   // true = showing the "Other Apps" folder
     private java.util.Set<String> starred = java.util.Collections.<String>emptySet();
     private int page = 0, row = 0, col = 0;
     private boolean listMode = false;
@@ -56,12 +58,51 @@ public class MenuView extends View {
 
     public void setApps(List<AppInfo> list) {
         apps = (list == null) ? Collections.<AppInfo>emptyList() : list;
+        inFolder = false;
         page = 0;
         row = 0;
         col = 0;
         listSel = 0;
         listScroll = 0;
         invalidate();
+    }
+
+    /** Contents of the "Other Apps" folder (non-pinned installed apps). */
+    public void setFolderApps(List<AppInfo> list) {
+        folderApps = (list == null) ? Collections.<AppInfo>emptyList() : list;
+        invalidate();
+    }
+
+    /** Opens the "Other Apps" folder view. */
+    public void enterFolder() {
+        if (folderApps.isEmpty()) return;
+        inFolder = true;
+        page = 0;
+        row = 0;
+        col = 0;
+        listSel = 0;
+        listScroll = 0;
+        invalidate();
+    }
+
+    /** Leaves the folder view, back to the pinned grid. */
+    public void exitFolder() {
+        inFolder = false;
+        page = 0;
+        row = 0;
+        col = 0;
+        listSel = 0;
+        listScroll = 0;
+        invalidate();
+    }
+
+    public boolean isInFolder() {
+        return inFolder;
+    }
+
+    /** The list currently displayed: pinned grid or folder contents. */
+    private List<AppInfo> current() {
+        return inFolder ? folderApps : apps;
     }
 
     /** Switches between the 3x4 grid and a vertical S30-style list. */
@@ -85,8 +126,9 @@ public class MenuView extends View {
     /** Places focus on the given package if present in the current list. */
     public void focusPackage(String pkg) {
         if (pkg == null) return;
-        for (int i = 0; i < apps.size(); i++) {
-            if (apps.get(i).packageName.equals(pkg)) {
+        List<AppInfo> list = current();
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).packageName.equals(pkg)) {
                 if (listMode) {
                     listSel = i;
                     adjustListScroll();
@@ -110,7 +152,8 @@ public class MenuView extends View {
 
     public AppInfo focusedApp() {
         int i = focusIndex();
-        return (i >= 0 && i < apps.size()) ? apps.get(i) : null;
+        List<AppInfo> list = current();
+        return (i >= 0 && i < list.size()) ? list.get(i) : null;
     }
 
     private int focusIndex() {
@@ -120,18 +163,19 @@ public class MenuView extends View {
 
     private boolean focusValid() {
         int i = focusIndex();
-        return i >= 0 && i < apps.size();
+        List<AppInfo> list = current();
+        return i >= 0 && i < list.size();
     }
 
     private int pageCount() {
         int per = listMode ? LIST_ROWS : COLS * ROWS;
-        return Math.max(1, (apps.size() + per - 1) / per);
+        return Math.max(1, (current().size() + per - 1) / per);
     }
 
     /** D-pad navigation. Wraps across page edges, S30 style. */
     public void move(int keyCode) {
         if (listMode) {
-            int n = apps.size();
+            int n = current().size();
             switch (keyCode) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (listSel > 0) listSel--;
@@ -190,12 +234,12 @@ public class MenuView extends View {
             return;
         }
         if (focusValid() && callbacks != null) {
-            callbacks.onLaunch(apps.get(focusIndex()));
+            callbacks.onLaunch(current().get(focusIndex()));
         }
     }
 
     public void startReorder() {
-        if (apps.isEmpty()) return;
+        if (current().isEmpty()) return;
         reorder = true;
         carryIdx = -1;
         invalidate();
@@ -212,19 +256,20 @@ public class MenuView extends View {
     }
 
     public List<AppInfo> appsList() {
-        return apps;
+        return current();
     }
 
     private void doPickDrop() {
+        List<AppInfo> list = current();
         int dest = focusIndex();
         if (carryIdx < 0) {
             if (focusValid()) carryIdx = dest; // pick up
         } else if (dest == carryIdx) {
             carryIdx = -1; // put back
-        } else if (dest < apps.size()) {
-            AppInfo carried = apps.get(carryIdx);
-            apps.set(carryIdx, apps.get(dest));
-            apps.set(dest, carried);
+        } else if (dest < list.size()) {
+            AppInfo carried = list.get(carryIdx);
+            list.set(carryIdx, list.get(dest));
+            list.set(dest, carried);
             carryIdx = -1;
             if (callbacks != null) callbacks.onOrderChanged();
         }
@@ -247,11 +292,14 @@ public class MenuView extends View {
 
         // ---- header: focused app name (S30 behavior)
         String title;
+        List<AppInfo> cur = current();
         if (reorder) {
-            title = (carryIdx >= 0 && carryIdx < apps.size())
-                    ? "MOVE: " + apps.get(carryIdx).title() : "MOVE";
+            title = (carryIdx >= 0 && carryIdx < cur.size())
+                    ? "MOVE: " + cur.get(carryIdx).title() : "MOVE";
+        } else if (inFolder) {
+            title = "OTHER APPS";
         } else {
-            title = focusValid() ? apps.get(focusIndex()).title() : "MENU";
+            title = focusValid() ? cur.get(focusIndex()).title() : "MENU";
         }
         Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
         th.setTextAlign(Paint.Align.CENTER);
@@ -287,8 +335,8 @@ public class MenuView extends View {
         for (int r = 0; r < ROWS; r++) {
             for (int cc = 0; cc < COLS; cc++) {
                 int idx = page * (COLS * ROWS) + r * COLS + cc;
-                if (idx >= apps.size()) continue;
-                AppInfo a = apps.get(idx);
+                if (idx >= cur.size()) continue;
+                AppInfo a = cur.get(idx);
                 float x0 = cc * CELL_W;
                 float y0 = GRID_TOP + r * CELL_H;
                 boolean focused = (idx == focusIndex());
@@ -341,9 +389,10 @@ public class MenuView extends View {
 
     /** Vertical S30 list: inverted focus row, icon + label per row. */
     private void drawList(Canvas c, int W) {
-        int n = apps.size();
+        List<AppInfo> cur = current();
+        int n = cur.size();
         for (int i = listScroll; i < n && i < listScroll + LIST_ROWS; i++) {
-            AppInfo a = apps.get(i);
+            AppInfo a = cur.get(i);
             float y = GRID_TOP + (i - listScroll) * LIST_ROW_H;
             boolean focused = (i == listSel);
 

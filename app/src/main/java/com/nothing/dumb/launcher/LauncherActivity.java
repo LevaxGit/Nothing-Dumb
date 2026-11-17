@@ -56,11 +56,15 @@ public class LauncherActivity extends Activity {
     private MusicView musicView;
     private ContactsView contactsView;
     private CallLogView callLogView;
+    private PhotosView photosView;
+    private VideoPlayerView videoPlayerView;
+    private ClockView clockView;
     private LocalApps.Local currentLocal;
     private Mode mode = Mode.IDLE;
     private Mode prevMode = Mode.IDLE;
     private volatile List<AppInfo> loadedApps = new ArrayList<>();
     private volatile List<AppInfo> shownApps = new ArrayList<>();
+    private volatile List<AppInfo> folderApps = new ArrayList<>();
     private volatile List<IconPacks.Pack> packList = java.util.Collections.emptyList();
     private java.util.Set<String> favSet = java.util.Collections.<String>emptySet();
     private int unseenCount = 0;
@@ -140,6 +144,9 @@ public class LauncherActivity extends Activity {
         musicView = findViewById(R.id.musicView);
         contactsView = findViewById(R.id.contactsView);
         callLogView = findViewById(R.id.callLogView);
+        photosView = findViewById(R.id.photosView);
+        videoPlayerView = findViewById(R.id.videoPlayerView);
+        clockView = findViewById(R.id.clockView);
         menuView.setVisibility(View.GONE);
         contextView.setVisibility(View.GONE);
         t9View.setVisibility(View.GONE);
@@ -151,6 +158,9 @@ public class LauncherActivity extends Activity {
         musicView.setVisibility(View.GONE);
         contactsView.setVisibility(View.GONE);
         callLogView.setVisibility(View.GONE);
+        photosView.setVisibility(View.GONE);
+        videoPlayerView.setVisibility(View.GONE);
+        clockView.setVisibility(View.GONE);
         Runnable close = new Runnable() {
             @Override
             public void run() {
@@ -163,6 +173,9 @@ public class LauncherActivity extends Activity {
         musicView.setOnClose(close);
         contactsView.setOnClose(close);
         callLogView.setOnClose(close);
+        photosView.setOnClose(close);
+        videoPlayerView.setOnClose(close);
+        clockView.setOnClose(close);
 
         menuView.setCallbacks(new MenuView.Callbacks() {
             @Override
@@ -570,6 +583,15 @@ public class LauncherActivity extends Activity {
     }
 
     private void launchApp(AppInfo app) {
+        if (LocalApps.OTHER.equals(app.packageName)) {
+            // the folder tile: open the "Other Apps" view instead
+            if (folderApps.isEmpty()) {
+                Toast.makeText(this, "No other apps", Toast.LENGTH_SHORT).show();
+            } else {
+                menuView.enterFolder();
+            }
+            return;
+        }
         if (LocalApps.isLocal(app.packageName)) {
             openLocalApp(app.packageName);
             return;
@@ -604,6 +626,12 @@ public class LauncherActivity extends Activity {
             app = contactsView;
         } else if (LocalApps.CALLLOG.equals(pkg)) {
             app = callLogView;
+        } else if (LocalApps.PHOTOS.equals(pkg)) {
+            app = photosView;
+        } else if (LocalApps.VIDEO.equals(pkg)) {
+            app = videoPlayerView;
+        } else if (LocalApps.CLOCK.equals(pkg)) {
+            app = clockView;
         } else {
             mode = prevMode;
             restoreModeView();
@@ -684,21 +712,41 @@ public class LauncherActivity extends Activity {
         for (AppInfo a : loadedApps) {
             if (!hidden.contains(a.packageName)) base.add(a);
         }
-        List<AppInfo> shown;
-        if (SettingsStore.dumbMode(this)) {
-            shown = new ArrayList<>();
-            for (AppInfo a : base) {
-                if (favSet.contains(a.packageName)) shown.add(a);
-            }
-        } else {
-            shown = base;
+        // built-in in-apps are pinned to the front of the grid,
+        // always in the same fixed order
+        List<AppInfo> pinned = new ArrayList<>();
+        for (AppInfo a : base) {
+            if (LocalApps.isLocal(a.packageName)) pinned.add(a);
         }
+        java.util.Collections.sort(pinned, (a, b) ->
+                LocalApps.orderIndex(a.packageName)
+                        - LocalApps.orderIndex(b.packageName));
+        // every other installed app lives inside the "Other Apps" folder;
+        // dumb mode narrows the folder to favorites only
+        List<AppInfo> others = new ArrayList<>();
+        for (AppInfo a : base) {
+            if (LocalApps.isLocal(a.packageName)) continue;
+            if (SettingsStore.dumbMode(this)
+                    && !favSet.contains(a.packageName)) continue;
+            others.add(a);
+        }
+        folderApps = others;
+        menuView.setFolderApps(others);
+        List<AppInfo> shown = new ArrayList<>(pinned);
+        shown.add(folderTile());
         shownApps = shown;
         menuView.setApps(shown);
         menuView.focusPackage(keep == null ? null : keep.packageName);
         // T9 always searches everything (except hidden apps): it is the
         // escape hatch that finds non-favorites even in dumb mode
         t9View.setApps(base);
+    }
+
+    /** The synthetic "Other Apps" folder entry at the end of the grid. */
+    private AppInfo folderTile() {
+        AppInfo t = new AppInfo(LocalApps.OTHER, "Other Apps", null);
+        t.monoIcon = IconUtil.localIcon(LocalApps.OTHER);
+        return t;
     }
 
     private void toggleFavorite(AppInfo app) {
@@ -949,12 +997,15 @@ public class LauncherActivity extends Activity {
         contextKind = 0;
         List<String> items = new ArrayList<>();
         AppInfo f = menuView.focusedApp();
-        if (f != null) {
+        // per-app actions don't apply to the "Other Apps" folder tile
+        boolean perApp = f != null
+                && !LocalApps.OTHER.equals(f.packageName);
+        if (perApp) {
             items.add(favSet.contains(f.packageName) ? "\u2606 Unfavorite" : "\u2605 Favorite");
             items.add("Speed dial\u2026");
+            items.add("App info");
+            items.add("Hide app");
         }
-        items.add("App info");
-        items.add("Hide app");
         items.add("Reorder");
         items.add("Dumb mode: " + (SettingsStore.dumbMode(this) ? "On" : "Off"));
         items.add(SettingsStore.monochromeIcons(this)
@@ -1284,6 +1335,8 @@ public class LauncherActivity extends Activity {
             case KeyEvent.KEYCODE_BACK:
                 if (menuView.isReorder()) {
                     menuView.exitReorder();
+                } else if (menuView.isInFolder()) {
+                    menuView.exitFolder();
                 } else {
                     showIdle();
                 }

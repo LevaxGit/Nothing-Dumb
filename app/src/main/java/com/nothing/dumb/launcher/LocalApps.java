@@ -18,6 +18,11 @@ public final class LocalApps {
     public static final String MUSIC = "local:music";
     public static final String CONTACTS = "local:contacts";
     public static final String CALLLOG = "local:calllog";
+    public static final String PHOTOS = "local:photos";
+    public static final String VIDEO = "local:video";
+    public static final String CLOCK = "local:clock";
+    /** Pseudo-app: opens the folder of every other installed app. */
+    public static final String OTHER = "local:otherapps";
 
     private LocalApps() {
     }
@@ -30,11 +35,26 @@ public final class LocalApps {
         apps.add(new AppInfo(MUSIC, "Music player", null));
         apps.add(new AppInfo(CONTACTS, "Contacts", null));
         apps.add(new AppInfo(CALLLOG, "Call log", null));
+        apps.add(new AppInfo(PHOTOS, "Photos", null));
+        apps.add(new AppInfo(VIDEO, "Video", null));
+        apps.add(new AppInfo(CLOCK, "Clock", null));
     }
 
     /** true if the package belongs to a built-in app. */
     public static boolean isLocal(String pkg) {
         return pkg != null && pkg.startsWith("local:");
+    }
+
+    private static final String[] PIN_ORDER = {
+            CALCULATOR, NOTES, SNAKE, MUSIC, CONTACTS, CALLLOG,
+            PHOTOS, VIDEO, CLOCK};
+
+    /** Fixed pinned-grid position of a built-in (999 for unknown). */
+    public static int orderIndex(String pkg) {
+        for (int i = 0; i < PIN_ORDER.length; i++) {
+            if (PIN_ORDER[i].equals(pkg)) return i;
+        }
+        return 999;
     }
 
     /**
