@@ -210,6 +210,18 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     }
                 } catch (Exception ignored) {
                 }
+                // re-append user-added sources so "Refresh library"
+                // keeps tracks added from the SD card / browser
+                try {
+                    java.util.Set<String> have = new java.util.HashSet<>();
+                    for (Track t : list) have.add(t.path);
+                    for (String p : SettingsStore.addedSources(getContext())) {
+                        if (!have.contains(p)) {
+                            list.add(trackFromFile(new java.io.File(p)));
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -550,6 +562,9 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 : sortMode == 2 ? "LENGTH" : "TITLE"));
         items.add("Refresh library");
         if (hasPermission()) items.add("Add source");
+        if (!SettingsStore.addedSources(getContext()).isEmpty()) {
+            items.add("Clear added");
+        }
         items.add("Exit player");
         menu.open(items);
         invalidate();
@@ -567,12 +582,42 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             Toast.makeText(getContext(), "Scanning...", Toast.LENGTH_SHORT).show();
         } else if (item.equals("Add source")) {
             startBrowse();
+        } else if (item.equals("Clear added")) {
+            clearAdded();
         } else if (item.equals("Exit player")) {
             if (onClose != null) onClose.run();
         }
     }
 
     // ------------------------------------------------------- source browser
+
+    /** Forgets every user-added source and drops them from the live list. */
+    private void clearAdded() {
+        try {
+            java.util.List<String> saved =
+                    SettingsStore.addedSources(getContext());
+            SettingsStore.setAddedSources(getContext(),
+                    new ArrayList<String>());
+            String curPath = (idx >= 0 && idx < tracks.size())
+                    ? tracks.get(idx).path : null;
+            java.util.Iterator<Track> it = tracks.iterator();
+            while (it.hasNext()) {
+                if (saved.contains(it.next().path)) it.remove();
+            }
+            if (curPath != null && saved.contains(curPath)) {
+                stopPlayback();
+                idx = -1;
+                showNow = false;
+            }
+            sel = Math.max(0, Math.min(sel, Math.max(0, tracks.size() - 1)));
+            scroll = Math.max(0, Math.min(scroll,
+                    Math.max(0, tracks.size() - visibleRows())));
+            Toast.makeText(getContext(), "ADDED SOURCES CLEARED",
+                    Toast.LENGTH_SHORT).show();
+            invalidate();
+        } catch (Exception ignored) {
+        }
+    }
 
     private void startBrowse() {
         browsePath = "/";
@@ -673,8 +718,16 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 invalidate();
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                browsePath = null;
-                invalidate();
+                // left softkey = ADD: adds the focused file, or every
+                // audio file under the focused folder (recursive)
+                if (browseSel < browseList.size()) {
+                    java.io.File f = browseList.get(browseSel).f;
+                    if (f.isDirectory()) {
+                        addFolder(f);
+                    } else {
+                        addSource(f, true);
+                    }
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (browseSel > 0) {
@@ -701,7 +754,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                         browsePath = f.getAbsolutePath();
                         loadBrowseDir();
                     } else {
-                        addSource(f);
+                        addSource(f, true);
                     }
                 }
                 return true;
@@ -709,8 +762,8 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         return true;
     }
 
-    /** Appends one file to the library queue and selects it. */
-    private void addSource(java.io.File f) {
+    /** Track built from a plain file (title = file name, no metadata). */
+    private static Track trackFromFile(java.io.File f) {
         Track t = new Track();
         String name = f.getName();
         int dot = name.lastIndexOf('.');
@@ -718,10 +771,71 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         t.artist = "Added";
         t.duration = -1;
         t.path = f.getAbsolutePath();
-        tracks.add(t);
-        Toast.makeText(getContext(), "ADDED: " + t.title,
+        return t;
+    }
+
+    /** True if the file name has a supported audio extension. */
+    private static boolean isAudioName(String lowerName) {
+        return lowerName.endsWith(".mp3") || lowerName.endsWith(".ogg")
+                || lowerName.endsWith(".wav") || lowerName.endsWith(".m4a")
+                || lowerName.endsWith(".flac") || lowerName.endsWith(".3gpp")
+                || lowerName.endsWith(".aac") || lowerName.endsWith(".mid");
+    }
+
+    /** True if the file was appended (false = already in the library). */
+    private boolean addSource(java.io.File f, boolean toast) {
+        if (indexOfPath(f.getAbsolutePath()) >= 0) {
+            if (toast) Toast.makeText(getContext(), "ALREADY IN LIST",
+                    Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        tracks.add(trackFromFile(f));
+        persistAddedSource(f.getAbsolutePath());
+        if (toast) Toast.makeText(getContext(),
+                "ADDED: " + f.getName(), Toast.LENGTH_SHORT).show();
+        invalidate();
+        return true;
+    }
+
+    /** Remembers an added path across library refreshes. */
+    private void persistAddedSource(String path) {
+        try {
+            java.util.List<String> l = SettingsStore.addedSources(getContext());
+            if (!l.contains(path)) {
+                l.add(path);
+                SettingsStore.setAddedSources(getContext(), l);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Adds every audio file under a folder, recursively (subfolders too). */
+    private void addFolder(java.io.File dir) {
+        java.util.List<java.io.File> found = new ArrayList<>();
+        collectAudio(dir, found);
+        int n = 0;
+        for (java.io.File f : found) {
+            if (addSource(f, false)) n++;
+        }
+        Toast.makeText(getContext(),
+                found.isEmpty() ? "NO SONGS IN FOLDER"
+                        : "ADDED " + n + " TRACKS",
                 Toast.LENGTH_SHORT).show();
         invalidate();
+    }
+
+    private void collectAudio(java.io.File dir,
+            java.util.List<java.io.File> out) {
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return;      // unreadable -> skip silently
+        for (java.io.File f : files) {
+            if (f.isHidden()) continue;
+            if (f.isDirectory()) {
+                collectAudio(f, out);
+            } else if (isAudioName(f.getName().toLowerCase(Locale.US))) {
+                out.add(f);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- keys
@@ -1191,13 +1305,11 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             tp.setTextAlign(Paint.Align.LEFT);
             String s = ellipsize(tp, name, W - 56);
             c.drawText(s, 10, y + 18, tp);
-            if (!isDir) {
-                Paint ap = Ui.text(9, focused ? Ui.BG : Ui.DIM, null);
-                ap.setTextAlign(Paint.Align.RIGHT);
-                c.drawText("ADD", W - 8, y + 18, ap);
-            }
+            Paint ap = Ui.text(9, focused ? Ui.BG : Ui.DIM, null);
+            ap.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(isDir ? "OPEN" : "ADD", W - 8, y + 18, ap);
         }
-        Ui.softkeyBar(c, W, getHeight(), "", "");
+        Ui.softkeyBar(c, W, getHeight(), "ADD", "");
     }
 
     /** Simple filled triangle pointing sideways (control glyph). */

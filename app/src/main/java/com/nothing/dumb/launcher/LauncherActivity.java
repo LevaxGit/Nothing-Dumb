@@ -369,7 +369,8 @@ public class LauncherActivity extends Activity {
                     }
                     String name = map.get(a.packageName);
                     if (name != null) {
-                        b = IconPacks.packIcon(LauncherActivity.this, pack, name, 32);
+                        b = IconPacks.packIcon(LauncherActivity.this,
+                                pack, name, 32, mono);
                     }
                     if (b == null) b = IconUtil.render(a.icon, 32, mono);
                     a.monoIcon = b;

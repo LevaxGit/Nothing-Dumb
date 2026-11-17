@@ -24,10 +24,43 @@ public final class IconUtil {
     public static Bitmap render(Drawable d, int size, boolean monochrome) {
         if (d == null) return null;
         try {
-            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            // Step 1: draw the drawable into a plain source bitmap.
+            // Drawables paint with their OWN paints, so a color filter on
+            // a canvas-level paint is ignored by d.draw() — the mono
+            // conversion has to happen when we blit the bitmap (step 2).
+            Bitmap src = Bitmap.createBitmap(size, size,
+                    Bitmap.Config.ARGB_8888);
+            Canvas srcCanvas = new Canvas(src);
+
+            if (d instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+                android.graphics.drawable.AdaptiveIconDrawable ai =
+                        (android.graphics.drawable.AdaptiveIconDrawable) d;
+                if (monochrome) {
+                    // foreground silhouette only: the background layer
+                    // would turn into a big white blob. Scaled up ~1.5x
+                    // because adaptive content sits in the center 2/3.
+                    drawLetterboxed(srcCanvas, ai.getForeground(), size, -5);
+                } else {
+                    // circular crop, like a launcher would mask it
+                    android.graphics.Path circle = new android.graphics.Path();
+                    circle.addCircle(size / 2f, size / 2f, size / 2f,
+                            android.graphics.Path.Direction.CW);
+                    srcCanvas.save();
+                    srcCanvas.clipPath(circle);
+                    drawLetterboxed(srcCanvas, ai.getBackground(), size, 0);
+                    drawLetterboxed(srcCanvas, ai.getForeground(), size, 0);
+                    srcCanvas.restore();
+                }
+            } else {
+                drawLetterboxed(srcCanvas, d, size, 0);
+            }
+
+            // Step 2: blit through the color filter — bitmap draws DO
+            // respect the paint's ColorMatrixColorFilter.
+            Bitmap out = Bitmap.createBitmap(size, size,
+                    Bitmap.Config.ARGB_8888);
             Canvas outCanvas = new Canvas(out);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
             if (monochrome) {
                 ColorMatrix m = new ColorMatrix(new float[]{
                         0, 0, 0, 0, 255,                        // R = white
@@ -37,30 +70,7 @@ public final class IconUtil {
                 });
                 p.setColorFilter(new ColorMatrixColorFilter(m));
             }
-
-            if (d instanceof android.graphics.drawable.AdaptiveIconDrawable) {
-                android.graphics.drawable.AdaptiveIconDrawable ai =
-                        (android.graphics.drawable.AdaptiveIconDrawable) d;
-                if (monochrome) {
-                    // foreground silhouette only: the background layer
-                    // would turn into a big white blob. Scaled up ~1.5x
-                    // because adaptive content sits in the center 2/3.
-                    drawLetterboxed(outCanvas, ai.getForeground(), size, -5, p);
-                } else {
-                    // circular crop, like a launcher would mask it
-                    android.graphics.Path circle = new android.graphics.Path();
-                    circle.addCircle(size / 2f, size / 2f, size / 2f,
-                            android.graphics.Path.Direction.CW);
-                    outCanvas.save();
-                    outCanvas.clipPath(circle);
-                    drawLetterboxed(outCanvas, ai.getBackground(), size, 0, p);
-                    drawLetterboxed(outCanvas, ai.getForeground(), size, 0, p);
-                    outCanvas.restore();
-                }
-                return out;
-            }
-
-            drawLetterboxed(outCanvas, d, size, 0, p);
+            outCanvas.drawBitmap(src, 0, 0, p);
             return out;
         } catch (Exception e) {
             return null;
@@ -74,7 +84,7 @@ public final class IconUtil {
      * scaled down by 72/108 to match what a real launcher shows.
      */
     private static void drawLetterboxed(Canvas c, Drawable d, int size,
-            int inset, Paint p) {
+            int inset) {
         int iw = d.getIntrinsicWidth();
         int ih = d.getIntrinsicHeight();
         float scale;
@@ -173,16 +183,22 @@ public final class IconUtil {
                     break;
                 }
                 case LocalApps.CALLLOG: {
-                    // handset curve + red missed-call dot
-                    stroke.setStrokeWidth(2.5f);
-                    c.drawArc(new android.graphics.RectF(6, 6, 26, 24),
-                            30, 120, false, stroke);
-                    c.drawCircle(7.5f, 19.5f, 3f, fill);
-                    c.drawCircle(24.5f, 19.5f, 3f, fill);
+                    // classic handset, drawn diagonally: thick round-cap
+                    // handle + two round ear/mouth pieces at the ends
+                    c.save();
+                    c.rotate(-45, 16, 16);
+                    stroke.setStrokeWidth(4.5f);
+                    stroke.setStrokeCap(Paint.Cap.ROUND);
+                    c.drawLine(9, 16, 23, 16, stroke);
+                    c.restore();
+                    fill.setAlpha(255);
+                    c.drawCircle(10, 22, 4.5f, fill);   // mouth piece
+                    c.drawCircle(22, 10, 4.5f, fill);   // ear piece
+                    // small red dot in the free corner (call accent)
                     Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
                     red.setColor(Ui.RED);
                     red.setStyle(Paint.Style.FILL);
-                    c.drawCircle(24, 26, 3.5f, red);
+                    c.drawCircle(25.5f, 25.5f, 3f, red);
                     break;
                 }
             }

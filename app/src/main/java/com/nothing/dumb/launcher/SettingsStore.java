@@ -24,6 +24,7 @@ public final class SettingsStore {
     private static final String KEY_SNAKE_HIGH = "snake_high";
     private static final String KEY_TYPING_LANG = "typing_language";
     private static final String KEY_MUSIC_SORT = "music_sort";
+    private static final String KEY_ADDED_SOURCES = "music_added_sources";
 
     private SettingsStore() {
     }
@@ -170,6 +171,23 @@ public final class SettingsStore {
 
     public static void setMusicSort(Context c, int sort) {
         prefs(c).edit().putInt(KEY_MUSIC_SORT, sort).apply();
+    }
+
+    /** File paths the user added to the music library via "Add source". */
+    public static List<String> addedSources(Context c) {
+        List<String> out = new ArrayList<>();
+        String s = prefs(c).getString(KEY_ADDED_SOURCES, "");
+        if (s != null && !s.isEmpty()) {
+            for (String p : s.split("\\|")) {
+                if (!p.isEmpty()) out.add(p);
+            }
+        }
+        return out;
+    }
+
+    public static void setAddedSources(Context c, List<String> paths) {
+        prefs(c).edit().putString(KEY_ADDED_SOURCES,
+                TextUtils.join("|", paths)).apply();
     }
 
     /** Package names hidden from the grid and T9 search. */

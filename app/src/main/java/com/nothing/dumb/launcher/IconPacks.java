@@ -95,7 +95,8 @@ public final class IconPacks {
     }
 
     /** Call off the main thread. Returns null if the pack has no such drawable. */
-    public static Bitmap packIcon(Context c, String packPkg, String drawableName, int size) {
+    public static Bitmap packIcon(Context c, String packPkg,
+            String drawableName, int size, boolean mono) {
         try {
             PackageManager pm = c.getPackageManager();
             Resources r = pm.getResourcesForApplication(packPkg);
@@ -103,7 +104,7 @@ public final class IconPacks {
             if (id == 0) id = r.getIdentifier(drawableName, "mipmap", packPkg);
             if (id == 0) return null;
             Drawable d = r.getDrawable(id);
-            return IconUtil.render(d, size, false);
+            return IconUtil.render(d, size, mono);
         } catch (Exception e) {
             return null;
         }
