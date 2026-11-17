@@ -44,6 +44,8 @@ public class PhotosView extends View implements LocalApps.Local,
     private int fullIdx = 0;
     private Bitmap fullBmp;
     private boolean loading = false;   // full photo decode in progress
+    private boolean zoom = false;      // 1:1 pixel zoom with panning
+    private int panX = 0, panY = 0;
     private boolean loaded = false;
     private boolean requested = false;
 
@@ -160,17 +162,51 @@ public class PhotosView extends View implements LocalApps.Local,
         if (full) {
             switch (keyCode) {
                 case KeyEvent.KEYCODE_DPAD_LEFT:
-                    if (fullIdx > 0) showFull(fullIdx - 1);
+                    if (zoom) {
+                        panX -= getWidth() / 4;
+                        clampPan();
+                        invalidate();
+                    } else if (fullIdx > 0) {
+                        showFull(fullIdx - 1);
+                    }
                     return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (fullIdx < paths.size() - 1) showFull(fullIdx + 1);
+                    if (zoom) {
+                        panX += getWidth() / 4;
+                        clampPan();
+                        invalidate();
+                    } else if (fullIdx < paths.size() - 1) {
+                        showFull(fullIdx + 1);
+                    }
                     return true;
-                case KeyEvent.KEYCODE_BACK:
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (zoom) {
+                        panY -= getHeight() / 4;
+                        clampPan();
+                        invalidate();
+                    }
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (zoom) {
+                        panY += getHeight() / 4;
+                        clampPan();
+                        invalidate();
+                    }
+                    return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
+                    // fit <-> 1:1 zoom
+                    zoom = !zoom;
+                    panX = 0;
+                    panY = 0;
+                    clampPan();
+                    invalidate();
+                    return true;
+                case KeyEvent.KEYCODE_BACK:
                 case KeyEvent.KEYCODE_MENU:
                     full = false;
                     fullBmp = null;
+                    zoom = false;
                     invalidate();
                     return true;
             }
@@ -239,12 +275,17 @@ public class PhotosView extends View implements LocalApps.Local,
         fullIdx = idx;
         full = true;
         fullBmp = null;
+        zoom = false;
+        panX = 0;
+        panY = 0;
         loading = true;
         final String path = paths.get(idx);
         new Thread(new Runnable() {
             @Override
             public void run() {
-                Bitmap b = decode(path, 240, 320);
+                // decode much larger than the screen (up to 1280 on the
+                // long edge) so zooming shows real detail
+                Bitmap b = decode(path, 1280, 1280);
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -260,6 +301,18 @@ public class PhotosView extends View implements LocalApps.Local,
             }
         }).start();
         invalidate();
+    }
+
+    private void clampPan() {
+        if (fullBmp == null) {
+            panX = 0;
+            panY = 0;
+            return;
+        }
+        int maxX = Math.max(0, fullBmp.getWidth() - getWidth());
+        int maxY = Math.max(0, fullBmp.getHeight() - getHeight());
+        panX = Math.max(0, Math.min(maxX, panX));
+        panY = Math.max(0, Math.min(maxY, panY));
     }
 
     /** Decodes a file no larger than needed (power-of-2 sampling). */
@@ -394,13 +447,25 @@ public class PhotosView extends View implements LocalApps.Local,
 
     private void drawFull(Canvas c, int W, int H) {
         if (fullBmp != null) {
-            // letterbox to fit the screen without stretching
-            float scale = Math.min(W / (float) fullBmp.getWidth(),
-                    H / (float) fullBmp.getHeight());
-            int w = Math.round(fullBmp.getWidth() * scale);
-            int h = Math.round(fullBmp.getHeight() * scale);
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-            c.drawBitmap(fullBmp, (W - w) / 2f, (H - h) / 2f, p);
+            boolean zoomable = fullBmp.getWidth() >= W
+                    && fullBmp.getHeight() >= H;
+            if (zoom && zoomable) {
+                // 1:1 pixels, pannable window over the bitmap
+                int sx = Math.max(0, Math.min(panX, fullBmp.getWidth() - W));
+                int sy = Math.max(0, Math.min(panY, fullBmp.getHeight() - H));
+                android.graphics.Rect src = new android.graphics.Rect(
+                        sx, sy, sx + W, sy + H);
+                c.drawBitmap(fullBmp, src,
+                        new android.graphics.Rect(0, 0, W, H), p);
+            } else {
+                // fit the screen without stretching
+                float scale = Math.min(W / (float) fullBmp.getWidth(),
+                        H / (float) fullBmp.getHeight());
+                int w = Math.round(fullBmp.getWidth() * scale);
+                int h = Math.round(fullBmp.getHeight() * scale);
+                c.drawBitmap(fullBmp, (W - w) / 2f, (H - h) / 2f, p);
+            }
         } else if (loading) {
             Paint d = Ui.text(12, Ui.DIM, Ui.NDOT);
             d.setTextAlign(Paint.Align.CENTER);
@@ -410,9 +475,11 @@ public class PhotosView extends View implements LocalApps.Local,
             d.setTextAlign(Paint.Align.CENTER);
             c.drawText("CANT OPEN", W / 2f, H / 2f, d);
         }
-        // counter chip, top left
+        // counter + hint chip, bottom left
         Paint cnt = Ui.text(10, Ui.DIM, null);
         cnt.setTextAlign(Paint.Align.LEFT);
-        c.drawText((fullIdx + 1) + "/" + paths.size(), 6, H - 10, cnt);
+        c.drawText((fullIdx + 1) + "/" + paths.size()
+                        + (zoom ? "  1:1" : "  center=zoom"),
+                6, H - 10, cnt);
     }
 }

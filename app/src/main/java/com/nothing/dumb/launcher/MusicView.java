@@ -92,6 +92,13 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     private Bitmap art;
     private final java.util.Map<Long, Bitmap> artCache = new java.util.HashMap<>();
 
+    // embedded lyrics (ID3v2 USLT), toggled with 7 on the now-playing screen
+    private List<String> lyricLines = null;   // wrapped for the screen width
+    private String lyricFor = null;           // path lyrics were parsed for
+    private boolean lyricShow = false;
+    private int lyricScroll = 0;
+    private boolean lyricLoading = false;
+
     private AudioManager audio;
     private AudioFocusRequest focusRequest;
 
@@ -324,6 +331,10 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     mp.start();
                     playing = true;
                     startTick();
+                    lyricFor = null;   // lyrics re-parse for the new file
+                    lyricLines = null;
+                    lyricShow = false;
+                    lyricLoading = true;
                     loadArt();   // kick off dithered background art
                     invalidate();
                 }
@@ -850,7 +861,10 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         switch (keyCode) {
             case KeyEvent.KEYCODE_BACK:
                 if (event.getRepeatCount() == 0) {
-                    if (showNow) {
+                    if (lyricShow) {
+                        lyricShow = false; // close lyrics only
+                        invalidate();
+                    } else if (showNow) {
                         showNow = false; // back to the list, music keeps playing
                         invalidate();
                     } else if (onClose != null) {
@@ -866,12 +880,20 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (showNow) {
+                    if (lyricShow) {
+                        scrollLyrics(-1);
+                        return true;
+                    }
                     if (event.getRepeatCount() <= 2) changeVolume(0.1f);
                     return true;
                 }
                 break;   // list mode: fall through to list navigation
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (showNow) {
+                    if (lyricShow) {
+                        scrollLyrics(1);
+                        return true;
+                    }
                     if (event.getRepeatCount() <= 2) changeVolume(-0.1f);
                     return true;
                 }
@@ -950,6 +972,12 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     return true;
                 }
                 break;
+            case KeyEvent.KEYCODE_7:
+                if (showNow) {
+                    toggleLyrics();
+                    return true;
+                }
+                break;
         }
         return false;
     }
@@ -1010,6 +1038,73 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     if (e < end) {
                         byte[] img = java.util.Arrays.copyOfRange(tag, e, end);
                         if (img.length > 4) return img;
+                    }
+                }
+                pos += 10 + fs;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /**
+     * Extracts embedded lyrics: the ID3v2 USLT frame ("unsynced lyrics",
+     * v2.3 and v2.4). Returns the raw text, or null when the file has
+     * none. Structure: [encoding][language 3b][descriptor 0-terminated]
+     * [lyrics text to end of frame].
+     */
+    private static String id3Uslt(String path) {
+        try {
+            java.io.RandomAccessFile raf = new java.io.RandomAccessFile(path, "r");
+            byte[] head = new byte[10];
+            raf.readFully(head);
+            if (head[0] != 'I' || head[1] != 'D' || head[2] != '3') {
+                raf.close();
+                return null;
+            }
+            int ver = head[3] & 0xFF;
+            int tagSize = ((head[6] & 0x7F) << 21) | ((head[7] & 0x7F) << 14)
+                    | ((head[8] & 0x7F) << 7) | (head[9] & 0x7F);
+            int toRead = Math.min(tagSize, 2 * 1024 * 1024);
+            byte[] tag = new byte[toRead];
+            raf.readFully(tag);
+            raf.close();
+            int pos = 0;
+            while (pos + 10 <= toRead) {
+                if (tag[pos] == 0) break;   // padding
+                String id = new String(tag, pos, 4, "ISO-8859-1");
+                int fs = ((tag[pos + 4] & 0xFF) << 24) | ((tag[pos + 5] & 0xFF) << 16)
+                        | ((tag[pos + 6] & 0xFF) << 8) | (tag[pos + 7] & 0xFF);
+                if (ver >= 4) { // v2.4 uses syncsafe frame sizes
+                    fs = ((fs & 0x7F000000) >>> 3) | ((fs & 0x007F0000) >>> 2)
+                            | ((fs & 0x00007F00) >>> 1) | (fs & 0x0000007F);
+                }
+                if (fs <= 0 || pos + 10 + fs > toRead) break;
+                if (id.equals("USLT")) {
+                    int end = pos + 10 + fs;
+                    int e = pos + 10;
+                    int enc = tag[e] & 0xFF;
+                    e++;                       // encoding byte
+                    e += 3;                    // language
+                    // content descriptor, 0-terminated per encoding
+                    if (enc == 1 || enc == 2) {
+                        while (e + 1 < end
+                                && !(tag[e] == 0 && tag[e + 1] == 0)) {
+                            e += 2;
+                        }
+                        e += 2;
+                    } else {
+                        while (e < end && tag[e] != 0) e++;
+                        e++;
+                    }
+                    if (e < end) {
+                        byte[] txt = java.util.Arrays.copyOfRange(
+                                tag, e, end);
+                        String cs = (enc == 1) ? "UTF-16"
+                                : (enc == 2) ? "UTF-16BE"
+                                : (enc == 3) ? "UTF-8" : "ISO-8859-1";
+                        String s = new String(txt, cs).replace("\r", "");
+                        if (!s.trim().isEmpty()) return s;
                     }
                 }
                 pos += 10 + fs;
@@ -1095,15 +1190,132 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 } catch (Exception ignored) {
                 }
                 final Bitmap f = result;
+                // embedded lyrics: parse once per file on this same
+                // background thread
+                List<String> newLyrics = null;
+                if (path != null && !path.equals(lyricFor)) {
+                    String raw = id3Uslt(path);
+                    if (raw != null) {
+                        newLyrics = new ArrayList<>();
+                        for (String ln : raw.split("\n")) {
+                            newLyrics.add(ln.trim());
+                        }
+                    }
+                }
+                final List<String> fLyrics = newLyrics;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
                         art = f;
+                        if (path != null && !path.equals(lyricFor)) {
+                            lyricFor = path;
+                            lyricLines = fLyrics;   // null = file has none
+                            lyricScroll = 0;
+                            lyricShow = lyricShow && fLyrics != null;
+                            lyricLoading = false;
+                            lyricWrapped = null;
+                        }
                         invalidate();
                     }
                 });
             }
         }).start();
+    }
+
+    // ---------------------------------------------------------------- lyrics
+
+    private void toggleLyrics() {
+        lyricShow = !lyricShow;
+        lyricScroll = 0;
+        if (lyricShow && lyricLines != null && lyricLines.isEmpty()) {
+            Toast.makeText(getContext(), "NO LYRICS", Toast.LENGTH_SHORT).show();
+            lyricShow = false;
+        }
+        invalidate();
+    }
+
+    private void scrollLyrics(int dir) {
+        if (lyricWrapped == null) return;
+        lyricScroll = Math.max(0, Math.min(lyricWrapped.size() - 1,
+                lyricScroll + dir));
+        invalidate();
+    }
+
+    // cached wrapped lines for the current lyric text + screen width
+    private List<String> lyricWrapped = null;
+
+    /** Wraps lyric text to the screen; null when there is nothing to show. */
+    private List<String> wrapLyrics() {
+        if (lyricLines == null || lyricLines.isEmpty()) return null;
+        Paint p = Ui.text(12, Ui.FG, null);
+        int maxW = getWidth() - 24;
+        List<String> out = new ArrayList<>();
+        for (String raw : lyricLines) {
+            if (raw.isEmpty()) {
+                out.add("");
+                continue;
+            }
+            String line = raw;
+            while (p.measureText(line) > maxW) {
+                int cut = line.length();
+                while (cut > 1 && p.measureText(line.substring(0, cut)) > maxW) {
+                    cut--;
+                }
+                int space = line.lastIndexOf(' ', cut);
+                if (space > 0) cut = space;
+                out.add(line.substring(0, cut));
+                line = line.substring(cut).trim();
+            }
+            out.add(line);
+        }
+        return out;
+    }
+
+    /** Full-screen lyrics panel over the now-playing art. */
+    private void drawLyrics(Canvas c, int W, int H) {
+        // translucent panel so the art stays faintly visible
+        Paint panel = Ui.fill(0xE6000000);
+        c.drawRect(0, 30, W, H - BAR_H, panel);
+        Paint th = Ui.text(14, Ui.RED, Ui.NDOT);
+        th.setTextAlign(Paint.Align.CENTER);
+        c.drawText("LYRICS", W / 2f, 20, th);
+
+        if (lyricLines == null) {
+            Paint d = Ui.text(11, Ui.DIM, null);
+            d.setTextAlign(Paint.Align.CENTER);
+            c.drawText(lyricLoading ? "LOADING..." : "NO LYRICS",
+                    W / 2f, H / 2f, d);
+            return;
+        }
+        if (lyricWrapped == null) lyricWrapped = wrapLyrics();
+        if (lyricWrapped.isEmpty()) {
+            Paint d = Ui.text(11, Ui.DIM, null);
+            d.setTextAlign(Paint.Align.CENTER);
+            c.drawText("NO LYRICS", W / 2f, H / 2f, d);
+            return;
+        }
+        int lineH = 15;
+        int top = 40;
+        int vis = (H - BAR_H - top - 26) / lineH;
+        if (lyricScroll > lyricWrapped.size() - vis) {
+            lyricScroll = Math.max(0, lyricWrapped.size() - vis);
+        }
+        Paint tp = Ui.text(12, Ui.FG, null);
+        tp.setTextAlign(Paint.Align.LEFT);
+        for (int i = 0; i < vis && lyricScroll + i < lyricWrapped.size(); i++) {
+            c.drawText(lyricWrapped.get(lyricScroll + i),
+                    12, top + (i + 1) * lineH, tp);
+        }
+        // scroll indicator
+        if (lyricWrapped.size() > vis) {
+            Paint sc = Ui.text(9, Ui.DIM, null);
+            sc.setTextAlign(Paint.Align.RIGHT);
+            c.drawText((lyricScroll + vis) + "/" + lyricWrapped.size(),
+                    W - 8, H - BAR_H - 8, sc);
+        }
+        Paint hint = Ui.text(9, Ui.DIM, null);
+        hint.setTextAlign(Paint.Align.CENTER);
+        c.drawText("up/down = scroll, 7 = close", W / 2f, H - BAR_H - 8, hint);
     }
 
     // ---------------------------------------------------------------- drawing
@@ -1121,6 +1333,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             drawList(c, W, H);
         } else {
             drawNow(c, W, H);
+            if (lyricShow) drawLyrics(c, W, H);
         }
         menu.draw(c, W, H);
     }

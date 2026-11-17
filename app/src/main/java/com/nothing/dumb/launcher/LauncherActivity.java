@@ -57,6 +57,7 @@ public class LauncherActivity extends Activity {
     private ContactsView contactsView;
     private CallLogView callLogView;
     private PhotosView photosView;
+    private VideoListView videoListView;
     private ClockView clockView;
     private LocalApps.Local currentLocal;
     private Mode mode = Mode.IDLE;
@@ -145,6 +146,7 @@ public class LauncherActivity extends Activity {
         contactsView = findViewById(R.id.contactsView);
         callLogView = findViewById(R.id.callLogView);
         photosView = findViewById(R.id.photosView);
+        videoListView = findViewById(R.id.videoListView);
         clockView = findViewById(R.id.clockView);
         menuView.setVisibility(View.GONE);
         contextView.setVisibility(View.GONE);
@@ -158,6 +160,7 @@ public class LauncherActivity extends Activity {
         contactsView.setVisibility(View.GONE);
         callLogView.setVisibility(View.GONE);
         photosView.setVisibility(View.GONE);
+        videoListView.setVisibility(View.GONE);
         clockView.setVisibility(View.GONE);
         Runnable close = new Runnable() {
             @Override
@@ -172,6 +175,7 @@ public class LauncherActivity extends Activity {
         contactsView.setOnClose(close);
         callLogView.setOnClose(close);
         photosView.setOnClose(close);
+        videoListView.setOnClose(close);
         clockView.setOnClose(close);
 
         menuView.setCallbacks(new MenuView.Callbacks() {
@@ -650,11 +654,6 @@ public class LauncherActivity extends Activity {
             }
             return;
         }
-        if (LocalApps.VIDEO.equals(app.packageName)) {
-            // videos play in the firmware's own video player app
-            launchVideoPlayerApp();
-            return;
-        }
         if (app.component != null) {
             // resolved firmware shortcut (Camera, Gallery...): launch the
             // exact activity instead of the package's main one
@@ -679,28 +678,6 @@ public class LauncherActivity extends Activity {
         if (i != null) {
             i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             startActivity(i);
-        }
-    }
-
-    /** Videos tile: opens the firmware video player app. */
-    private void launchVideoPlayerApp() {
-        try {
-            Intent i = new Intent(Intent.ACTION_MAIN);
-            i.addCategory("android.intent.category.APP_VIDEO");
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            android.content.pm.ResolveInfo ri = getPackageManager()
-                    .resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-            if (ri == null || "android".equals(ri.activityInfo.packageName)) {
-                // no player registered for that category: open the default
-                // video handler instead
-                i = new Intent(Intent.ACTION_VIEW);
-                i.setType("video/*");
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            }
-            startActivity(i);
-        } catch (Exception e) {
-            Toast.makeText(this, "NO VIDEO PLAYER", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -729,6 +706,8 @@ public class LauncherActivity extends Activity {
             app = callLogView;
         } else if (LocalApps.PHOTOS.equals(pkg)) {
             app = photosView;
+        } else if (LocalApps.VIDEO.equals(pkg)) {
+            app = videoListView;
         } else if (LocalApps.CLOCK.equals(pkg)) {
             app = clockView;
         } else {
