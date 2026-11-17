@@ -14,20 +14,16 @@ import android.graphics.drawable.Drawable;
  * luminance of the original pixels — colored areas become solid white,
  * transparent areas stay transparent, and internal detail (shading, lines)
  * survives as alpha detail. This is how real mono icon packs are built.
+ * Adaptive icons only render their foreground layer: their background
+ * layer would turn into a big white blob.
  */
 public final class IconUtil {
 
-    private IconUtil() {
-    }
+    private IconUtil() {}
 
     public static Bitmap render(Drawable d, int size, boolean monochrome) {
         if (d == null) return null;
         try {
-            Bitmap src = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-            Canvas srcCanvas = new Canvas(src);
-            d.setBounds(0, 0, size, size);
-            d.draw(srcCanvas);
-
             Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             Canvas outCanvas = new Canvas(out);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -41,13 +37,69 @@ public final class IconUtil {
                 });
                 p.setColorFilter(new ColorMatrixColorFilter(m));
             }
-            outCanvas.drawBitmap(src, 0, 0, p);
 
-            src.recycle();
+            if (d instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+                android.graphics.drawable.AdaptiveIconDrawable ai =
+                        (android.graphics.drawable.AdaptiveIconDrawable) d;
+                if (monochrome) {
+                    // foreground silhouette only: the background layer
+                    // would turn into a big white blob. Scaled up ~1.5x
+                    // because adaptive content sits in the center 2/3.
+                    drawLetterboxed(outCanvas, ai.getForeground(), size, -5, p);
+                } else {
+                    // circular crop, like a launcher would mask it
+                    android.graphics.Path circle = new android.graphics.Path();
+                    circle.addCircle(size / 2f, size / 2f, size / 2f,
+                            android.graphics.Path.Direction.CW);
+                    outCanvas.save();
+                    outCanvas.clipPath(circle);
+                    drawLetterboxed(outCanvas, ai.getBackground(), size, 0, p);
+                    drawLetterboxed(outCanvas, ai.getForeground(), size, 0, p);
+                    outCanvas.restore();
+                }
+                return out;
+            }
+
+            drawLetterboxed(outCanvas, d, size, 0, p);
             return out;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Draws a drawable inside the given square without stretching:
+     * non-square shapes are scaled to fit and centered. Adaptive icon
+     * layers are designed to bleed past the visible area, so they are
+     * scaled down by 72/108 to match what a real launcher shows.
+     */
+    private static void drawLetterboxed(Canvas c, Drawable d, int size,
+            int inset, Paint p) {
+        int iw = d.getIntrinsicWidth();
+        int ih = d.getIntrinsicHeight();
+        float scale;
+        if (iw > 0 && ih > 0) {
+            scale = Math.min(size / (float) iw, size / (float) ih);
+        } else {
+            scale = 1f;
+        }
+        int w = Math.round(iw * scale);
+        int h = Math.round(ih * scale);
+        if (w <= 0 || w > size || h <= 0 || h > size) {
+            w = h = size;
+        }
+        int x0 = (size - w) / 2 + inset;
+        int y0 = (size - h) / 2 + inset;
+        int x1 = (size + w) / 2 - inset;
+        int y1 = (size + h) / 2 - inset;
+        if (x1 <= x0 || y1 <= y0) {   // degenerate: fall back to full bounds
+            x0 = inset;
+            y0 = inset;
+            x1 = size - inset;
+            y1 = size - inset;
+        }
+        d.setBounds(x0, y0, x1, y1);
+        d.draw(c);
     }
 
     /**

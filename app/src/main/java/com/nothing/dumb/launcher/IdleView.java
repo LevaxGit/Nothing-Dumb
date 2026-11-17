@@ -139,11 +139,11 @@ public class IdleView extends View {
         // signal bars (real level 0..4 from the modem)
         float bx = 8;
         float base = 17;
-        float[] heights = {4, 7, 10, 13};
+        float[] heights = {5, 8, 11, 14};
         for (int i = 0; i < 4; i++) {
             Paint pp = (serviceOk && i < signalLevel) ? fg : dim;
-            c.drawRect(bx, base - heights[i], bx + 2.5f, base, pp);
-            bx += 5;
+            c.drawRect(bx, base - heights[i], bx + 3, base, pp);
+            bx += 6;
         }
 
         // small time, top center
@@ -173,7 +173,7 @@ public class IdleView extends View {
 
         // battery, top right: percentage + glyph (blinks while charging,
         // red when low)
-        float bw = 16, bh = 9;
+        float bw = 18, bh = 10;
         float bxx = W - 10 - bw, byy = 5;
         Paint bpct = Ui.text(10, Ui.DIM, null);
         bpct.setTextAlign(Paint.Align.RIGHT);
@@ -183,7 +183,7 @@ public class IdleView extends View {
         outline.setStrokeWidth(1.5f);
         c.drawRect(bxx, byy, bxx + bw, byy + bh, outline);
         outline.setStyle(Paint.Style.FILL);
-        c.drawRect(bxx + bw + 1, byy + 2.5f, bxx + bw + 3, byy + bh - 2.5f, fg); // nub
+        c.drawRect(bxx + bw + 1, byy + 3, bxx + bw + 3, byy + bh - 3, fg); // nub
         Paint fillP = fg;
         if (charging && !blink) fillP = dim;
         else if (batteryLevel <= 15 && !charging) fillP = Ui.fill(Ui.RED);

@@ -31,6 +31,9 @@ public class T9SearchView extends View {
     private static final int BAR_H = 26;
     private static final int MAX_PATTERN = 12;
 
+    private final android.graphics.Paint iconPaint = new android.graphics.Paint(
+            android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
+
     private Callbacks callbacks;
     private List<AppInfo> allApps = Collections.emptyList();
     private final List<AppInfo> results = new ArrayList<>();
@@ -177,7 +180,8 @@ public class T9SearchView extends View {
                     c.drawRect(6, y, W - 6, y + ROW_H, Ui.fill(Ui.FG));
                 }
                 if (a.monoIcon != null) {
-                    c.drawBitmap(a.monoIcon, 14, y + (ROW_H - 20) / 2f, null);
+                    c.drawBitmap(a.monoIcon, null,
+                            new RectF(14, y + 3, 34, y + 23), iconPaint);
                 }
                 Paint tp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
                 tp.setTextAlign(Paint.Align.LEFT);
