@@ -57,7 +57,6 @@ public class LauncherActivity extends Activity {
     private ContactsView contactsView;
     private CallLogView callLogView;
     private PhotosView photosView;
-    private VideoPlayerView videoPlayerView;
     private ClockView clockView;
     private LocalApps.Local currentLocal;
     private Mode mode = Mode.IDLE;
@@ -65,6 +64,7 @@ public class LauncherActivity extends Activity {
     private volatile List<AppInfo> loadedApps = new ArrayList<>();
     private volatile List<AppInfo> shownApps = new ArrayList<>();
     private volatile List<AppInfo> folderApps = new ArrayList<>();
+    private volatile List<AppInfo> systemTiles = new ArrayList<>();
     private volatile List<IconPacks.Pack> packList = java.util.Collections.emptyList();
     private java.util.Set<String> favSet = java.util.Collections.<String>emptySet();
     private int unseenCount = 0;
@@ -145,7 +145,6 @@ public class LauncherActivity extends Activity {
         contactsView = findViewById(R.id.contactsView);
         callLogView = findViewById(R.id.callLogView);
         photosView = findViewById(R.id.photosView);
-        videoPlayerView = findViewById(R.id.videoPlayerView);
         clockView = findViewById(R.id.clockView);
         menuView.setVisibility(View.GONE);
         contextView.setVisibility(View.GONE);
@@ -159,7 +158,6 @@ public class LauncherActivity extends Activity {
         contactsView.setVisibility(View.GONE);
         callLogView.setVisibility(View.GONE);
         photosView.setVisibility(View.GONE);
-        videoPlayerView.setVisibility(View.GONE);
         clockView.setVisibility(View.GONE);
         Runnable close = new Runnable() {
             @Override
@@ -174,7 +172,6 @@ public class LauncherActivity extends Activity {
         contactsView.setOnClose(close);
         callLogView.setOnClose(close);
         photosView.setOnClose(close);
-        videoPlayerView.setOnClose(close);
         clockView.setOnClose(close);
 
         menuView.setCallbacks(new MenuView.Callbacks() {
@@ -341,9 +338,13 @@ public class LauncherActivity extends Activity {
                 // built-ins ride along as regular grid entries ("local:" pkgs)
                 LocalApps.addBuiltIns(apps);
                 applyOrder(apps);
+                // S30-style firmware shortcuts: Camera, Gallery, Videos,
+                // Calendar (whichever the phone actually has)
+                final List<AppInfo> sys = resolveSystemTiles();
                 main.post(new Runnable() {
                     @Override
                     public void run() {
+                        systemTiles = sys;
                         loadedApps = apps;
                         applyAppMode();
                         regenerateIcons();
@@ -351,6 +352,52 @@ public class LauncherActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    /** Firmware app tiles, resolved against standard intents. */
+    private List<AppInfo> resolveSystemTiles() {
+        List<AppInfo> out = new ArrayList<>();
+        android.content.pm.PackageManager pm = getPackageManager();
+        AppInfo cam = systemTile(pm, new Intent(
+                android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+        if (cam != null) out.add(cam);
+        AppInfo gal = systemTile(pm, new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_APP_GALLERY));
+        if (gal != null && !dupOf(out, gal)) out.add(gal);
+        AppInfo vid = systemTile(pm, new Intent(Intent.ACTION_MAIN)
+                .addCategory("android.intent.category.APP_VIDEO"));
+        if (vid != null && !dupOf(out, vid)) out.add(vid);
+        AppInfo cal = systemTile(pm, new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_APP_CALENDAR));
+        if (cal != null && !dupOf(out, cal)) out.add(cal);
+        return out;
+    }
+
+    /** True if an already-resolved tile points at the same activity. */
+    private static boolean dupOf(List<AppInfo> list, AppInfo a) {
+        for (AppInfo x : list) {
+            if (x.packageName.equals(a.packageName)) return true;
+        }
+        return false;
+    }
+
+    /** Resolves one probe intent into a pinned tile (null = not present). */
+    private AppInfo systemTile(android.content.pm.PackageManager pm,
+            Intent probe) {
+        try {
+            android.content.pm.ResolveInfo ri = pm.resolveActivity(probe,
+                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri == null || ri.activityInfo == null) return null;
+            if ("android".equals(ri.activityInfo.packageName)) return null;
+            AppInfo a = new AppInfo(ri.activityInfo.packageName,
+                    ri.loadLabel(pm).toString(), ri.loadIcon(pm));
+            a.component = new android.content.ComponentName(
+                    ri.activityInfo.packageName, ri.activityInfo.name)
+                    .flattenToString();
+            return a;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Finds installed icon packs off the main thread. */
@@ -381,6 +428,17 @@ public class LauncherActivity extends Activity {
                         continue;
                     }
                     String name = map.get(a.packageName);
+                    if (name != null) {
+                        b = IconPacks.packIcon(LauncherActivity.this,
+                                pack, name, 32, mono);
+                    }
+                    if (b == null) b = IconUtil.render(a.icon, 32, mono);
+                    a.monoIcon = b;
+                }
+                // firmware shortcut tiles live outside loadedApps
+                for (AppInfo a : systemTiles) {
+                    String name = map.get(a.packageName);
+                    Bitmap b = null;
                     if (name != null) {
                         b = IconPacks.packIcon(LauncherActivity.this,
                                 pack, name, 32, mono);
@@ -592,6 +650,27 @@ public class LauncherActivity extends Activity {
             }
             return;
         }
+        if (LocalApps.VIDEO.equals(app.packageName)) {
+            // videos play in the firmware's own video player app
+            launchVideoPlayerApp();
+            return;
+        }
+        if (app.component != null) {
+            // resolved firmware shortcut (Camera, Gallery...): launch the
+            // exact activity instead of the package's main one
+            try {
+                Intent i = new Intent();
+                i.setComponent(android.content.ComponentName
+                        .unflattenFromString(app.component));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(i);
+                return;
+            } catch (Exception e) {
+                Toast.makeText(this, "Cant open app", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
         if (LocalApps.isLocal(app.packageName)) {
             openLocalApp(app.packageName);
             return;
@@ -600,6 +679,28 @@ public class LauncherActivity extends Activity {
         if (i != null) {
             i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             startActivity(i);
+        }
+    }
+
+    /** Videos tile: opens the firmware video player app. */
+    private void launchVideoPlayerApp() {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory("android.intent.category.APP_VIDEO");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            android.content.pm.ResolveInfo ri = getPackageManager()
+                    .resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri == null || "android".equals(ri.activityInfo.packageName)) {
+                // no player registered for that category: open the default
+                // video handler instead
+                i = new Intent(Intent.ACTION_VIEW);
+                i.setType("video/*");
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            startActivity(i);
+        } catch (Exception e) {
+            Toast.makeText(this, "NO VIDEO PLAYER", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -628,8 +729,6 @@ public class LauncherActivity extends Activity {
             app = callLogView;
         } else if (LocalApps.PHOTOS.equals(pkg)) {
             app = photosView;
-        } else if (LocalApps.VIDEO.equals(pkg)) {
-            app = videoPlayerView;
         } else if (LocalApps.CLOCK.equals(pkg)) {
             app = clockView;
         } else {
@@ -733,6 +832,9 @@ public class LauncherActivity extends Activity {
         folderApps = others;
         menuView.setFolderApps(others);
         List<AppInfo> shown = new ArrayList<>(pinned);
+        for (AppInfo a : systemTiles) {
+            if (!hidden.contains(a.packageName)) shown.add(a);
+        }
         shown.add(folderTile());
         shownApps = shown;
         menuView.setApps(shown);

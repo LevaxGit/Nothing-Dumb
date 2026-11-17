@@ -208,6 +208,16 @@ public class ClockView extends View implements LocalApps.Local {
         if (keyCode >= KeyEvent.KEYCODE_0
                 && keyCode <= KeyEvent.KEYCODE_9) {
             int d = keyCode - KeyEvent.KEYCODE_0;
+            if (tab == TAB_STOPWATCH) {
+                // 0 = reset (the only digit the stopwatch uses)
+                if (d == 0) {
+                    swRunning = false;
+                    swElapsed = 0;
+                    swStart = 0;
+                }
+                invalidate();
+                return true;
+            }
             if (tab == TAB_ALARM && alarmType.length() < 4) {
                 alarmType.append(d);
                 if (alarmType.length() == 4) {
@@ -222,21 +232,6 @@ public class ClockView extends View implements LocalApps.Local {
                     && timerType.length() < 4) {
                 timerType.append(d);
             }
-            invalidate();
-            return true;
-        }
-        if (tab == TAB_STOPWATCH && keyCode == KeyEvent.KEYCODE_0) {
-            swRunning = false;
-            swElapsed = 0;
-            swStart = 0;
-            invalidate();
-            return true;
-        }
-        if (tab == TAB_TIMER && keyCode == KeyEvent.KEYCODE_0) {
-            timerRunning = false;
-            timerSet = false;
-            timerType.setLength(0);
-            timerRemainMs = 0;
             invalidate();
             return true;
         }

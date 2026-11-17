@@ -295,7 +295,9 @@ public class PhotosView extends View implements LocalApps.Local,
                     if (b != null) {
                         b = Bitmap.createScaledBitmap(b, THUMB, THUMB, true);
                     }
-                    final Bitmap fb = b;
+                    // LruCache.put crashes on null -> substitute a
+                    // "broken" placeholder for undecodable files
+                    final Bitmap fb = (b != null) ? b : brokenThumb();
                     handler.post(new Runnable() {
                         @Override
                         public void run() {
@@ -306,6 +308,23 @@ public class PhotosView extends View implements LocalApps.Local,
                 }
             }).start();
         }
+    }
+
+    private static Bitmap brokenThumb;
+
+    /** Gray "?" tile for photos the decoder can't open. */
+    private static Bitmap brokenThumb() {
+        if (brokenThumb == null) {
+            Bitmap b = Bitmap.createBitmap(THUMB, THUMB,
+                    Bitmap.Config.ARGB_8888);
+            b.eraseColor(0xFF1A1A1A);
+            Canvas c = new Canvas(b);
+            Paint p = Ui.text(12, Ui.DIM, null);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText("?", THUMB / 2f, THUMB / 2f + 5, p);
+            brokenThumb = b;
+        }
+        return brokenThumb;
     }
 
     // ---------------------------------------------------------------- draw

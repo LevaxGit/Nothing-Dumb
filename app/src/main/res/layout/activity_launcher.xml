@@ -77,12 +77,6 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <com.nothing.dumb.launcher.VideoPlayerView
-        android:id="@+id/videoPlayerView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
-
     <com.nothing.dumb.launcher.ClockView
         android:id="@+id/clockView"
         android:layout_width="match_parent"

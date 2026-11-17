@@ -13,6 +13,9 @@ public class AppInfo {
     /** Grayscale/brightened icon bitmap, generated once on load. */
     public Bitmap monoIcon;
 
+    /** Optional: exact activity to launch (resolved firmware shortcuts). */
+    public String component;
+
     public AppInfo(String packageName, String label, Drawable icon) {
         this.packageName = packageName;
         this.label = label;

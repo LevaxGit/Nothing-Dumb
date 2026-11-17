@@ -129,7 +129,7 @@ public class MenuView extends View {
         List<AppInfo> list = current();
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).packageName.equals(pkg)) {
-                if (listMode) {
+                if (listMode || inFolder) {
                     listSel = i;
                     adjustListScroll();
                 } else {
@@ -157,7 +157,7 @@ public class MenuView extends View {
     }
 
     private int focusIndex() {
-        if (listMode) return listSel;
+        if (listMode || inFolder) return listSel;
         return page * (COLS * ROWS) + row * COLS + col;
     }
 
@@ -168,13 +168,13 @@ public class MenuView extends View {
     }
 
     private int pageCount() {
-        int per = listMode ? LIST_ROWS : COLS * ROWS;
+        int per = (listMode || inFolder) ? LIST_ROWS : COLS * ROWS;
         return Math.max(1, (current().size() + per - 1) / per);
     }
 
     /** D-pad navigation. Wraps across page edges, S30 style. */
     public void move(int keyCode) {
-        if (listMode) {
+        if (listMode || inFolder) {
             int n = current().size();
             switch (keyCode) {
                 case KeyEvent.KEYCODE_DPAD_UP:
@@ -297,7 +297,7 @@ public class MenuView extends View {
             title = (carryIdx >= 0 && carryIdx < cur.size())
                     ? "MOVE: " + cur.get(carryIdx).title() : "MOVE";
         } else if (inFolder) {
-            title = "OTHER APPS";
+            title = "OTHER APPS (" + cur.size() + ")";
         } else {
             title = focusValid() ? cur.get(focusIndex()).title() : "MENU";
         }
@@ -308,7 +308,8 @@ public class MenuView extends View {
 
         // ---- page indicator dots
         int pc = pageCount();
-        int curPage = listMode ? listSel / LIST_ROWS : page;
+        int curPage = (listMode || inFolder)
+                ? listSel / LIST_ROWS : page;
         if (pc > 1) {
             for (int i = 0; i < pc; i++) {
                 float cx = W / 2f + (i - (pc - 1) / 2f) * 10;
@@ -317,7 +318,8 @@ public class MenuView extends View {
             }
         }
 
-        if (listMode) {
+        if (listMode || inFolder) {
+            // the folder is always a classic S30 sub-menu list
             drawList(c, W);
             drawSoftkeys(c, W, H);
             return;
