@@ -14,8 +14,8 @@ import android.graphics.drawable.Drawable;
  * luminance of the original pixels — colored areas become solid white,
  * transparent areas stay transparent, and internal detail (shading, lines)
  * survives as alpha detail. This is how real mono icon packs are built.
- * Adaptive icons only render their foreground layer: their background
- * layer would turn into a big white blob.
+ * The whole icon is converted (all layers), so pack icons keep their
+ * background shape instead of turning into floating glyphs.
  */
 public final class IconUtil {
 
@@ -36,10 +36,10 @@ public final class IconUtil {
                 android.graphics.drawable.AdaptiveIconDrawable ai =
                         (android.graphics.drawable.AdaptiveIconDrawable) d;
                 if (monochrome) {
-                    // foreground silhouette only: the background layer
-                    // would turn into a big white blob. Scaled up ~1.5x
-                    // because adaptive content sits in the center 2/3.
-                    drawLetterboxed(srcCanvas, ai.getForeground(), size, -5);
+                    // whole icon (background + foreground) converted to a
+                    // solid silhouette, like the previous build: drawing
+                    // only the foreground came out transparent/weird
+                    drawLetterboxed(srcCanvas, d, size, 0);
                 } else {
                     // circular crop, like a launcher would mask it
                     android.graphics.Path circle = new android.graphics.Path();
