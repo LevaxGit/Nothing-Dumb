@@ -449,6 +449,15 @@ public class LauncherActivity extends Activity {
                 Toast.LENGTH_SHORT).show();
     }
 
+    /** Notes typing language: English <-> Russian. */
+    private void cycleTypingLanguage() {
+        int lang = SettingsStore.typingLanguage(this) == 1 ? 0 : 1;
+        SettingsStore.setTypingLanguage(this, lang);
+        Toast.makeText(this,
+                (lang == 1) ? "Typing: Russian" : "Typing: English",
+                Toast.LENGTH_SHORT).show();
+    }
+
     // ---------------------------------------------------------------- settings
 
     private void openSettings() {
@@ -486,6 +495,8 @@ public class LauncherActivity extends Activity {
         boolean stOn = SettingsStore.screenTime(this);
         items.add(new String[]{"Screen time",
                 stOn ? (usageAccessGranted() ? "On" : "Pending") : "Off"});
+        items.add(new String[]{"Typing language",
+                SettingsStore.typingLanguage(this) == 1 ? "Russian" : "English"});
         items.add(new String[]{"Notifications", notifAccessGranted() ? "On" : "Off"});
         items.add(new String[]{"Dumb mode", SettingsStore.dumbMode(this) ? "On" : "Off"});
         items.add(new String[]{"Hidden apps",
@@ -519,7 +530,10 @@ public class LauncherActivity extends Activity {
             case 4: // screen time counter
                 toggleScreenTime();
                 break;
-            case 5: // notifications: open the system grant screen if needed
+            case 5: // notes typing language: English <-> Russian
+                cycleTypingLanguage();
+                break;
+            case 6: // notifications: open the system grant screen if needed
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -527,17 +541,17 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 6: // dumb mode
+            case 7: // dumb mode
                 toggleDumbMode();
                 break;
-            case 7: // hidden apps: unhide picker
+            case 8: // hidden apps: unhide picker
                 openHiddenContext();
                 break;
-            case 8: // T9 search
+            case 9: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 9:
+            case 10:
                 resetSettings();
                 break;
             default:
@@ -575,6 +589,7 @@ public class LauncherActivity extends Activity {
         mode = Mode.LOCAL;
         menuView.setVisibility(View.GONE);
         idleView.setVisibility(View.GONE);
+        suppressCenterUp = true; // eat the release that opened this app
         LocalApps.Local app;
         if (LocalApps.CALCULATOR.equals(pkg)) {
             app = calculatorView;

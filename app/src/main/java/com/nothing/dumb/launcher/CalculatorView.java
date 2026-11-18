@@ -22,6 +22,7 @@ public class CalculatorView extends View implements LocalApps.Local {
 
     private Runnable onClose;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LocalMenu menu = new LocalMenu();
 
     private double acc = 0;
     private char op = 0;          // 0 = none, else '+','-','*','/'
@@ -36,6 +37,19 @@ public class CalculatorView extends View implements LocalApps.Local {
 
     public CalculatorView(Context c, AttributeSet a) {
         super(c, a);
+        menu.attach(this);
+        menu.setCallback(new LocalMenu.Callback() {
+            @Override
+            public void onSelect(int index, String item) {
+                if (item.equals("Backspace")) {
+                    backspace();
+                } else if (item.equals("Clear all")) {
+                    clearAll();
+                } else if (item.equals("Exit")) {
+                    if (onClose != null) onClose.run();
+                }
+            }
+        });
     }
 
     @Override
@@ -158,6 +172,8 @@ public class CalculatorView extends View implements LocalApps.Local {
 
     @Override
     public boolean onKey(int keyCode, KeyEvent event) {
+        // options menu takes over every key while open
+        if (menu.isOpen()) return menu.onKey(keyCode);
         switch (keyCode) {
             case KeyEvent.KEYCODE_0:
             case KeyEvent.KEYCODE_1:
@@ -183,7 +199,6 @@ public class CalculatorView extends View implements LocalApps.Local {
                 pressOp('/');
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-            case KeyEvent.KEYCODE_STAR:
                 pressOp('*');
                 return true;
             case KeyEvent.KEYCODE_POUND:
@@ -206,7 +221,14 @@ public class CalculatorView extends View implements LocalApps.Local {
                 }
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                if (event.getRepeatCount() <= 1) backspace();
+                if (event.getRepeatCount() == 0) {
+                    menu.open(java.util.Arrays.asList(
+                            "Backspace", "Clear all", "Exit"));
+                    invalidate();
+                }
+                return true;
+            case KeyEvent.KEYCODE_STAR:
+                if (event.getRepeatCount() <= 1) backspace(); // * = backspace
                 return true;
             case KeyEvent.KEYCODE_BACK:
                 if (event.getRepeatCount() == 0 && onClose != null) onClose.run();
@@ -217,6 +239,7 @@ public class CalculatorView extends View implements LocalApps.Local {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (menu.isOpen()) return menu.onKeyUp(keyCode);
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER) {
             if (!centerHoldDone) equals();  // short press = equals
@@ -244,7 +267,6 @@ public class CalculatorView extends View implements LocalApps.Local {
         th.setTextAlign(Paint.Align.CENTER);
         c.drawText("CALCULATOR", W / 2f, 20, th);
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
-
         // expression line (what has been computed so far)
         Paint ep = Ui.text(11, Ui.DIM, null);
         ep.setTextAlign(Paint.Align.RIGHT);
@@ -269,7 +291,7 @@ public class CalculatorView extends View implements LocalApps.Local {
         // hint row
         Paint hp = Ui.text(9, Ui.DIM, null);
         hp.setTextAlign(Paint.Align.CENTER);
-        c.drawText("\u2191+  \u2212\u2193  \u00F7\u2190  \u2192\u00D7  * \u00D7  # .",
+        c.drawText("\u2191+  \u2212\u2193  \u00F7\u2190  \u2192\u00D7  * \u232B  # .",
                 W / 2f, 150, hp);
 
         // softkey bar
@@ -279,5 +301,6 @@ public class CalculatorView extends View implements LocalApps.Local {
         sk.setTextAlign(Paint.Align.CENTER);
         c.drawText("EQUALS", W / 2f, H - 9, sk);
         Ui.drawChevronLeft(c, W - 10, H - 13, Ui.fill(Ui.FG));
+        menu.draw(c, W, H);
     }
 }

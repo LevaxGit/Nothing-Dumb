@@ -9,6 +9,7 @@ import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.Toast;
 
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -17,8 +18,9 @@ import java.util.List;
 
 /**
  * Built-in memo pad with multi-tap keypad typing (feature-phone style):
- *   digits 2-9 cycle letters (2 = a b c 2 ...) with a 700 ms commit window
- *   1 = punctuation · # = space · * = abc/ABC · ☰ = backspace
+ *   digits 2-9 cycle letters (2 = a b c 2 ...) with a 1000 ms commit window
+ *   1 = punctuation · # = switch language (EN/RU) · * = abc/ABC
+ *   ☰ = backspace in the editor, Options menu in the list
  *   ← → move the cursor · center = newline (hold) / save (tap) · back = save
  *
  * Notes persist in their own prefs file, so "Reset settings" keeps them.
@@ -28,14 +30,28 @@ public class NotesView extends View implements LocalApps.Local {
     private static final int ROW_H = 30, HEADER_H = 34, BAR_H = 26;
     private static final long COMMIT_MS = 1000;
 
-    /** Multi-tap character sets, indexed by digit 0..9. */
-    private static final String[] SETS = {
+    /** Multi-tap character sets (English), indexed by digit 0..9. */
+    private static final String[] SETS_EN = {
             "0", ".,!?", "abc", "def", "ghi", "jkl", "mno", "pqrs",
             "tuv", "wxyz"
     };
 
+    /** Multi-tap character sets (Russian ЙЦУКЕН multi-tap). */
+    private static final String[] SETS_RU = {
+            "0", ".,!?", "абвг", "дежз", "ийкл", "мноп", "рсту",
+            "фхцч", "шщъы", "ьэюя"
+    };
+
     private Runnable onClose;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LocalMenu menu = new LocalMenu();
+
+    /** Typing language: 0 = English, 1 = Russian. */
+    private int lang = 0;
+
+    private String[] sets() {
+        return (lang == 1) ? SETS_RU : SETS_EN;
+    }
 
     private List<String> notes = new ArrayList<>();
     private int sel = 0, scroll = 0;
@@ -70,6 +86,19 @@ public class NotesView extends View implements LocalApps.Local {
 
     public NotesView(Context c, AttributeSet a) {
         super(c, a);
+        menu.attach(this);
+        menu.setCallback(new LocalMenu.Callback() {
+            @Override
+            public void onSelect(int index, String item) {
+                if (item.equals("New note")) {
+                    startEdit(-1);
+                } else if (item.equals("Delete note")) {
+                    deleteNote();
+                } else if (item.equals("Exit")) {
+                    if (onClose != null) onClose.run();
+                }
+            }
+        });
     }
 
     @Override
@@ -115,6 +144,7 @@ public class NotesView extends View implements LocalApps.Local {
         if (sel >= notes.size()) sel = Math.max(0, notes.size() - 1);
         editing = false;
         scroll = 0;
+        lang = SettingsStore.typingLanguage(getContext());
         setVisibility(VISIBLE);
         invalidate();
     }
@@ -164,7 +194,7 @@ public class NotesView extends View implements LocalApps.Local {
     // ---------------------------------------------------------------- typing
 
     private void type(int d) {
-        String set = SETS[d];
+        String set = sets()[d];
         if (set.isEmpty()) return;
         long now = SystemClock.uptimeMillis();
         if (d == lastDigit && pendingSet == set && pendingPos >= 0
@@ -207,6 +237,15 @@ public class NotesView extends View implements LocalApps.Local {
         invalidate();
     }
 
+    private void cycleLanguage() {
+        commitPending();
+        lang = (lang == 0) ? 1 : 0;
+        SettingsStore.setTypingLanguage(getContext(), lang);
+        Toast.makeText(getContext(),
+                (lang == 1) ? "РУССКИЙ" : "ENGLISH", Toast.LENGTH_SHORT).show();
+        invalidate();
+    }
+
     private void moveCursor(int delta) {
         commitPending();
         int nc = Math.max(0, Math.min(buf.length(), cursor + delta));
@@ -227,6 +266,8 @@ public class NotesView extends View implements LocalApps.Local {
 
     @Override
     public boolean onKey(int keyCode, KeyEvent event) {
+        // options menu takes over every key while open (list mode only)
+        if (menu.isOpen()) return menu.onKey(keyCode);
         switch (keyCode) {
             case KeyEvent.KEYCODE_BACK:
                 if (event.getRepeatCount() == 0) {
@@ -239,7 +280,11 @@ public class NotesView extends View implements LocalApps.Local {
                     if (event.getRepeatCount() <= 1) backspace();
                     return true;
                 }
-                if (event.getRepeatCount() == 0) startEdit(-1); // new note
+                if (event.getRepeatCount() == 0) {
+                    menu.open(java.util.Arrays.asList(
+                            "New note", "Delete note", "Exit"));
+                    invalidate();
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -289,7 +334,7 @@ public class NotesView extends View implements LocalApps.Local {
                 }
                 return true;
             case KeyEvent.KEYCODE_POUND:
-                if (editing && event.getRepeatCount() == 0) insert(' ');
+                if (editing && event.getRepeatCount() == 0) cycleLanguage();
                 return true;
         }
         if (editing && keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9
@@ -302,6 +347,7 @@ public class NotesView extends View implements LocalApps.Local {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (menu.isOpen()) return menu.onKeyUp(keyCode);
         if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER
                 && keyCode != KeyEvent.KEYCODE_ENTER) {
             return false;
@@ -332,6 +378,7 @@ public class NotesView extends View implements LocalApps.Local {
         c.drawBitmap(Ui.background(W, H), 0, 0, null);
         if (editing) drawEditor(c, W, H);
         else drawList(c, W, H);
+        menu.draw(c, W, H);
     }
 
     private void drawList(Canvas c, int W, int H) {
@@ -346,7 +393,7 @@ public class NotesView extends View implements LocalApps.Local {
             c.drawText("NO NOTES", W / 2f, 90, np);
             Paint np2 = Ui.text(10, Ui.DIM, null);
             np2.setTextAlign(Paint.Align.CENTER);
-            c.drawText("\u2630 = new note", W / 2f, 110, np2);
+            c.drawText("\u2630 = options", W / 2f, 110, np2);
         }
 
         for (int i = scroll; i < notes.size() && i < scroll + visibleRows(); i++) {
@@ -425,7 +472,13 @@ public class NotesView extends View implements LocalApps.Local {
         c.drawText("EDIT", 10, 20, th);
         Paint cs = Ui.text(11, Ui.DIM, null);
         cs.setTextAlign(Paint.Align.RIGHT);
-        c.drawText(upper ? "ABC" : "abc", W - 10, 20, cs);
+        String caseTag;
+        if (lang == 1) {
+            caseTag = upper ? "РУС" : "рус";
+        } else {
+            caseTag = upper ? "ABC" : "abc";
+        }
+        c.drawText(caseTag, W - 10, 20, cs);
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
 
         Paint tp = Ui.text(13, Ui.FG, null);

@@ -22,6 +22,8 @@ public final class SettingsStore {
     private static final String KEY_LISTVIEW = "grid_list_view";
     private static final String KEY_SCREEN_TIME = "screen_time";
     private static final String KEY_SNAKE_HIGH = "snake_high";
+    private static final String KEY_TYPING_LANG = "typing_language";
+    private static final String KEY_MUSIC_SORT = "music_sort";
 
     private SettingsStore() {
     }
@@ -150,6 +152,24 @@ public final class SettingsStore {
 
     public static void setSnakeHigh(Context c, int v) {
         prefs(c).edit().putInt(KEY_SNAKE_HIGH, v).apply();
+    }
+
+    /** Notes typing language: 0 = English (abc), 1 = Russian (рус). */
+    public static int typingLanguage(Context c) {
+        return prefs(c).getInt(KEY_TYPING_LANG, 0);
+    }
+
+    public static void setTypingLanguage(Context c, int lang) {
+        prefs(c).edit().putInt(KEY_TYPING_LANG, lang).apply();
+    }
+
+    /** Music library sort: 0 = title, 1 = artist, 2 = duration. */
+    public static int musicSort(Context c) {
+        return prefs(c).getInt(KEY_MUSIC_SORT, 0);
+    }
+
+    public static void setMusicSort(Context c, int sort) {
+        prefs(c).edit().putInt(KEY_MUSIC_SORT, sort).apply();
     }
 
     /** Package names hidden from the grid and T9 search. */

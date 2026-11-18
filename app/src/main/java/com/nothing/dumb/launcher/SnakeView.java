@@ -15,8 +15,9 @@ import java.util.Deque;
 /**
  * Built-in Snake on a 15x15 dot grid, Nothing-style (white snake,
  * red food, wrap-around edges):
- *   d-pad steers · center tap = start / pause / restart · ☰ = pause
- *   back = exit · speed ramps up with every food eaten
+ *   d-pad or 2/4/6/8 steer · center tap = start / pause / restart
+ *   ☰ = options menu (pauses the game) · back = exit
+ *   speed ramps up with every food eaten
  * High score persists in SettingsStore ("snake_high").
  */
 public class SnakeView extends View implements LocalApps.Local {
@@ -33,6 +34,7 @@ public class SnakeView extends View implements LocalApps.Local {
 
     private Runnable onClose;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LocalMenu menu = new LocalMenu();
 
     /** Board states. */
     private static final int READY = 0, RUNNING = 1, PAUSED = 2, OVER = 3;
@@ -64,6 +66,20 @@ public class SnakeView extends View implements LocalApps.Local {
 
     public SnakeView(Context c, AttributeSet a) {
         super(c, a);
+        menu.attach(this);
+        menu.setCallback(new LocalMenu.Callback() {
+            @Override
+            public void onSelect(int index, String item) {
+                if (item.equals("Resume")) {
+                    startRun();
+                } else if (item.equals("New game")) {
+                    resetGame();
+                    startRun();
+                } else if (item.equals("Exit")) {
+                    if (onClose != null) onClose.run();
+                }
+            }
+        });
     }
 
     @Override
@@ -84,6 +100,7 @@ public class SnakeView extends View implements LocalApps.Local {
     public void close() {
         state = READY;
         handler.removeCallbacks(stepper);
+        menu.close();
         setVisibility(GONE);
     }
 
@@ -203,6 +220,8 @@ public class SnakeView extends View implements LocalApps.Local {
 
     @Override
     public boolean onKey(int keyCode, KeyEvent event) {
+        // options menu takes over every key while open
+        if (menu.isOpen()) return menu.onKey(keyCode);
         if (event.getRepeatCount() > 0) return keyCode == KeyEvent.KEYCODE_BACK; // ignore holds
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
@@ -217,8 +236,31 @@ public class SnakeView extends View implements LocalApps.Local {
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 pushDir(3);
                 return true;
+            case KeyEvent.KEYCODE_2:
+                pushDir(0);   // 2 = up
+                return true;
+            case KeyEvent.KEYCODE_4:
+                pushDir(2);   // 4 = left
+                return true;
+            case KeyEvent.KEYCODE_6:
+                pushDir(3);   // 6 = right
+                return true;
+            case KeyEvent.KEYCODE_8:
+                pushDir(1);   // 8 = down
+                return true;
             case KeyEvent.KEYCODE_MENU:
-                if (state == RUNNING || state == PAUSED) togglePause();
+                if (state == RUNNING) {
+                    state = PAUSED;         // open menu = pause first
+                    handler.removeCallbacks(stepper);
+                }
+                if (state == OVER) {
+                    menu.open(java.util.Arrays.asList("New game", "Exit"));
+                } else {
+                    menu.open(java.util.Arrays.asList(
+                            state == PAUSED ? "Resume" : "New game",
+                            "Exit"));
+                }
+                invalidate();
                 return true;
             case KeyEvent.KEYCODE_BACK:
                 if (onClose != null) onClose.run();
@@ -229,6 +271,7 @@ public class SnakeView extends View implements LocalApps.Local {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (menu.isOpen()) return menu.onKeyUp(keyCode);
         if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER
                 && keyCode != KeyEvent.KEYCODE_ENTER) {
             return false;
@@ -261,7 +304,6 @@ public class SnakeView extends View implements LocalApps.Local {
         Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
         th.setTextAlign(Paint.Align.CENTER);
         c.drawText("SNAKE", W / 2f, 20, th);
-
         Paint sp = Ui.text(10, Ui.DIM, null);
         sp.setTextAlign(Paint.Align.LEFT);
         c.drawText("SCORE " + score, 8, 20, sp);
@@ -271,10 +313,11 @@ public class SnakeView extends View implements LocalApps.Local {
 
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
 
-        // board: 15x15 cells of 16px -> 240 wide, centered vertically
-        int cell = 16;
+        // board: 15x15 cells of 15px -> 225px, centered horizontally;
+        // leaves room for the status line + softkey bar below (y 32..257)
+        int cell = 15;
         int bx = (W - COLS * cell) / 2;
-        int by = 34;
+        int by = 32;
         Paint fill = Ui.fill(Ui.FG);
         Paint red = Ui.fill(Ui.RED);
 
@@ -313,7 +356,7 @@ public class SnakeView extends View implements LocalApps.Local {
         if (!msg.isEmpty()) {
             Paint mp = Ui.text(12, state == OVER ? Ui.RED : Ui.FG, Ui.NDOT);
             mp.setTextAlign(Paint.Align.CENTER);
-            c.drawText(msg, W / 2f, by + ROWS * cell + 26, mp);
+            c.drawText(msg, W / 2f, by + ROWS * cell + 20, mp);
         }
 
         // softkey bar
@@ -323,5 +366,6 @@ public class SnakeView extends View implements LocalApps.Local {
         sk.setTextAlign(Paint.Align.CENTER);
         c.drawText(state == RUNNING ? "PAUSE" : "START", W / 2f, H - 9, sk);
         Ui.drawChevronLeft(c, W - 10, H - 13, fill);
+        menu.draw(c, W, H);
     }
 }

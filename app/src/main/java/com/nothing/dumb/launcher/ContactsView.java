@@ -43,6 +43,7 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
     private final StringBuilder pattern = new StringBuilder();
     private boolean loaded = false;
     private boolean requested = false;
+    private final LocalMenu menu = new LocalMenu();
 
     public ContactsView(Context c) {
         this(c, null);
@@ -50,6 +51,22 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
 
     public ContactsView(Context c, AttributeSet a) {
         super(c, a);
+        menu.attach(this);
+        menu.setCallback(new LocalMenu.Callback() {
+            @Override
+            public void onSelect(int index, String item) {
+                if (item.equals("Call")) {
+                    dial((Entry) focused());
+                } else if (item.equals("Clear search")) {
+                    pattern.setLength(0);
+                    sel = 0;
+                    scroll = 0;
+                    refilter();
+                } else if (item.equals("Exit")) {
+                    if (onClose != null) onClose.run();
+                }
+            }
+        });
     }
 
     @Override
@@ -84,6 +101,7 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
 
     @Override
     public void close() {
+        menu.close();
         setVisibility(GONE);
     }
 
@@ -173,6 +191,8 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
 
     @Override
     public boolean onKey(int keyCode, KeyEvent event) {
+        // options menu takes over every key while open
+        if (menu.isOpen()) return menu.onKey(keyCode);
         if (event.getRepeatCount() > 0) return false;
         switch (keyCode) {
             case KeyEvent.KEYCODE_BACK:
@@ -186,11 +206,10 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
                 }
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                if (pattern.length() > 0) {
-                    pattern.setLength(0);
-                    sel = 0;
-                    scroll = 0;
-                    refilter();
+                if (event.getRepeatCount() == 0) {
+                    menu.open(java.util.Arrays.asList(
+                            "Call", "Clear search", "Exit"));
+                    invalidate();
                 }
                 return true;
             case KeyEvent.KEYCODE_CALL:
@@ -229,6 +248,7 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (menu.isOpen()) return menu.onKeyUp(keyCode);
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER) {
             dial((Entry) focused());
@@ -307,6 +327,7 @@ public class ContactsView extends View implements LocalApps.Local, LocalApps.Loc
 
         Ui.softkeyBar(c, W, H,
                 shown.isEmpty() ? "" : "CALL", "T9");
+        menu.draw(c, W, H);
     }
 
     private static String ellipsize(Paint p, String s, float maxWidth) {

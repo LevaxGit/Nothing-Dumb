@@ -34,6 +34,7 @@ public class CallLogView extends View implements LocalApps.Local, LocalApps.Loca
 
     private Runnable onClose;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LocalMenu menu = new LocalMenu();
 
     private static class Call {
         String number, name;
@@ -52,6 +53,19 @@ public class CallLogView extends View implements LocalApps.Local, LocalApps.Loca
 
     public CallLogView(Context c, AttributeSet a) {
         super(c, a);
+        menu.attach(this);
+        menu.setCallback(new LocalMenu.Callback() {
+            @Override
+            public void onSelect(int index, String item) {
+                if (item.equals("Redial")) {
+                    redial(focused());
+                } else if (item.equals("Refresh")) {
+                    loadCalls();
+                } else if (item.equals("Exit")) {
+                    if (onClose != null) onClose.run();
+                }
+            }
+        });
     }
 
     @Override
@@ -85,6 +99,7 @@ public class CallLogView extends View implements LocalApps.Local, LocalApps.Loca
 
     @Override
     public void close() {
+        menu.close();
         setVisibility(GONE);
     }
 
@@ -177,10 +192,19 @@ public class CallLogView extends View implements LocalApps.Local, LocalApps.Loca
 
     @Override
     public boolean onKey(int keyCode, KeyEvent event) {
+        // options menu takes over every key while open
+        if (menu.isOpen()) return menu.onKey(keyCode);
         if (event.getRepeatCount() > 0) return false;
         switch (keyCode) {
             case KeyEvent.KEYCODE_BACK:
                 if (onClose != null) onClose.run();
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                if (event.getRepeatCount() == 0) {
+                    menu.open(java.util.Arrays.asList(
+                            "Redial", "Refresh", "Exit"));
+                    invalidate();
+                }
                 return true;
             case KeyEvent.KEYCODE_CALL:
                 redial(focused());
@@ -205,6 +229,7 @@ public class CallLogView extends View implements LocalApps.Local, LocalApps.Loca
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (menu.isOpen()) return menu.onKeyUp(keyCode);
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER) {
             redial(focused());
@@ -307,6 +332,7 @@ public class CallLogView extends View implements LocalApps.Local, LocalApps.Loca
         }
 
         Ui.softkeyBar(c, W, H, calls.isEmpty() ? "" : "REDIAL", "");
+        menu.draw(c, W, H);
     }
 
     private static String timeStr(long date, Time now) {

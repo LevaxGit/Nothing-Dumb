@@ -51,11 +51,23 @@ import java.util.Locale;
 public class MusicView extends View implements LocalApps.Local, LocalApps.LocalExtras {
 
     private static final int ROW_H = 26, HEADER_H = 34, BAR_H = 26;
-    private static final int ART_SIZE = 110;
     private static final int REQ_PERM = 2100;
 
     private Runnable onClose;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LocalMenu menu = new LocalMenu();
+
+    /** "Add source" browser state. */
+    private String browsePath = null;          // null = not browsing, "/" = roots
+    private final List<BrowseItem> browseList = new ArrayList<>();
+    private int browseSel = 0, browseScroll = 0;
+    private boolean browseNoAccess = false;
+
+    /** One row in the source browser: a folder or an audio file. */
+    private static class BrowseItem {
+        java.io.File f;
+        String name;   // display name (custom for storage roots)
+    }
 
     /** One track from the MediaStore scan. */
     private static class Track {
@@ -72,7 +84,6 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     private int idx = -1;                // index into tracks, -1 = stopped
     private boolean playing = false;
     private boolean resumeAfterFocus = false;
-    private float volume = 1f;
     private int repeat = 0;              // 0 off, 1 all, 2 one
     private boolean shuffle = false;
     private boolean prepared = false;
@@ -92,6 +103,13 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
 
     public MusicView(Context c, AttributeSet a) {
         super(c, a);
+        menu.attach(this);
+        menu.setCallback(new LocalMenu.Callback() {
+            @Override
+            public void onSelect(int index, String item) {
+                handleMenu(index, item);
+            }
+        });
     }
 
     @Override
@@ -196,6 +214,8 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     @Override
                     public void run() {
                         tracks = list;
+                        sortMode = SettingsStore.musicSort(getContext());
+                        applySort(sortMode != 0); // db returns title order
                         sel = Math.max(0, Math.min(sel, Math.max(0, tracks.size() - 1)));
                         showNow = (idx >= 0);
                         scroll = 0;
@@ -292,6 +312,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     mp.start();
                     playing = true;
                     startTick();
+                    loadArt();   // kick off dithered background art
                     invalidate();
                 }
             });
@@ -318,7 +339,6 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         try {
             player.setDataSource(tracks.get(i).path);
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            player.setVolume(volume, volume);
             player.prepareAsync();
         } catch (Exception e) {
             idx = -1;
@@ -436,11 +456,19 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         }
     }
 
+    /** Up/down keys drive the SYSTEM media volume, not a player-local one. */
     private void changeVolume(float delta) {
-        volume = Math.max(0f, Math.min(1f, volume + delta));
-        if (player != null) player.setVolume(volume, volume);
-        Toast.makeText(getContext(),
-                "VOL " + Math.round(volume * 10) + "/10", Toast.LENGTH_SHORT).show();
+        try {
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int nv = Math.max(0, Math.min(max, cur + (delta > 0 ? 1 : -1)));
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0);
+            Toast.makeText(getContext(),
+                    "VOL " + nv + "/" + max, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(getContext(), "NO VOLUME CONTROL",
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void cycleRepeat() {
@@ -451,9 +479,247 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         invalidate();
     }
 
+    // ---------------------------------------------------------------- sort
+
+    /** 0 = title, 1 = artist, 2 = duration. */
+    private int sortMode = 0;
+
+    /**
+     * Re-sorts the library (title order from the db, or by the current
+     * mode) and remaps the playing track and list selection to their
+     * new positions.
+     */
+    private void applySort(boolean doSort) {
+        String curPath = (idx >= 0 && idx < tracks.size())
+                ? tracks.get(idx).path : null;
+        String selPath = (sel >= 0 && sel < tracks.size())
+                ? tracks.get(sel).path : null;
+        if (doSort && tracks.size() > 1) {
+            java.util.Collections.sort(tracks, new java.util.Comparator<Track>() {
+                @Override
+                public int compare(Track a, Track b) {
+                    if (sortMode == 1) {
+                        int c = a.artist.compareToIgnoreCase(b.artist);
+                        if (c != 0) return c;
+                    } else if (sortMode == 2) {
+                        long d = a.duration - b.duration;
+                        if (d != 0) return d < 0 ? -1 : 1;
+                    }
+                    return a.title.compareToIgnoreCase(b.title);
+                }
+            });
+        }
+        if (curPath != null) idx = indexOfPath(curPath);
+        if (selPath != null) sel = indexOfPath(selPath);
+        scroll = Math.max(0, Math.min(scroll,
+                Math.max(0, tracks.size() - visibleRows())));
+    }
+
+    private int indexOfPath(String path) {
+        for (int i = 0; i < tracks.size(); i++) {
+            if (path.equals(tracks.get(i).path)) return i;
+        }
+        return -1;
+    }
+
+    private void cycleSort() {
+        sortMode = (sortMode + 1) % 3;
+        SettingsStore.setMusicSort(getContext(), sortMode);
+        applySort(true);
+        Toast.makeText(getContext(),
+                (sortMode == 1) ? "SORT: ARTIST"
+                        : (sortMode == 2) ? "SORT: LENGTH" : "SORT: TITLE",
+                Toast.LENGTH_SHORT).show();
+        invalidate();
+    }
+
     private void toggleShuffle() {
         shuffle = !shuffle;
         Toast.makeText(getContext(), shuffle ? "SHUFFLE ON" : "SHUFFLE OFF",
+                Toast.LENGTH_SHORT).show();
+        invalidate();
+    }
+
+    // ---------------------------------------------------------------- menu
+
+    private void openOptionsMenu() {
+        List<String> items = new ArrayList<>();
+        items.add("Repeat: " + (repeat == 0 ? "OFF" : repeat == 1 ? "ALL" : "ONE"));
+        items.add("Shuffle: " + (shuffle ? "ON" : "OFF"));
+        items.add("Sort: " + (sortMode == 1 ? "ARTIST"
+                : sortMode == 2 ? "LENGTH" : "TITLE"));
+        items.add("Refresh library");
+        if (hasPermission()) items.add("Add source");
+        items.add("Exit player");
+        menu.open(items);
+        invalidate();
+    }
+
+    private void handleMenu(int index, String item) {
+        if (item.startsWith("Repeat:")) {
+            cycleRepeat();
+        } else if (item.startsWith("Shuffle:")) {
+            toggleShuffle();
+        } else if (item.startsWith("Sort:")) {
+            cycleSort();
+        } else if (item.equals("Refresh library")) {
+            loadTracks();
+            Toast.makeText(getContext(), "Scanning...", Toast.LENGTH_SHORT).show();
+        } else if (item.equals("Add source")) {
+            startBrowse();
+        } else if (item.equals("Exit player")) {
+            if (onClose != null) onClose.run();
+        }
+    }
+
+    // ------------------------------------------------------- source browser
+
+    private void startBrowse() {
+        browsePath = "/";
+        loadBrowseDir();
+    }
+
+    /**
+     * Lists folders + audio files of browsePath onto browseList.
+     * Path "/" is the storage root: internal storage + every mounted
+     * SD card below /storage.
+     */
+    private void loadBrowseDir() {
+        browseList.clear();
+        browseSel = 0;
+        browseScroll = 0;
+        browseNoAccess = false;
+
+        if ("/".equals(browsePath)) {
+            addRoot(new java.io.File("/sdcard"), "Internal storage");
+            java.io.File st = new java.io.File("/storage");
+            java.io.File[] mounts = st.listFiles();
+            if (mounts != null) {
+                java.util.Arrays.sort(mounts);
+                for (java.io.File m : mounts) {
+                    if (!m.isDirectory() || m.isHidden()) continue;
+                    String n = m.getName().toLowerCase(Locale.US);
+                    if (n.equals("emulated") || n.equals("self")) continue;
+                    addRoot(m, "SD card " + m.getName());
+                }
+            }
+            invalidate();
+            return;
+        }
+
+        java.io.File dir = new java.io.File(browsePath);
+        java.io.File[] files = dir.listFiles();
+        if (files == null) {
+            browseNoAccess = true;   // unreadable directory
+            invalidate();
+            return;
+        }
+        java.util.Arrays.sort(files);
+        for (java.io.File f : files) {
+            if (f.isHidden()) continue;
+            if (f.isDirectory()) {
+                BrowseItem it = new BrowseItem();
+                it.f = f;
+                it.name = f.getName();
+                browseList.add(it);
+            }
+        }
+        for (java.io.File f : files) {
+            if (f.isHidden()) continue;
+            String n = f.getName().toLowerCase(Locale.US);
+            if (f.isFile() && (n.endsWith(".mp3") || n.endsWith(".ogg")
+                    || n.endsWith(".wav") || n.endsWith(".m4a")
+                    || n.endsWith(".flac") || n.endsWith(".3gpp")
+                    || n.endsWith(".aac") || n.endsWith(".mid"))) {
+                BrowseItem it = new BrowseItem();
+                it.f = f;
+                it.name = f.getName();
+                browseList.add(it);
+            }
+        }
+        invalidate();
+    }
+
+    private void addRoot(java.io.File f, String label) {
+        BrowseItem it = new BrowseItem();
+        it.f = f;
+        it.name = label;
+        browseList.add(it);
+    }
+
+    /** Parent is a storage root -> back goes to the browser root instead. */
+    private boolean atStorageRoot() {
+        java.io.File parent = new java.io.File(browsePath).getParentFile();
+        if (parent == null) return true;
+        String pp = parent.getAbsolutePath();
+        return pp.equals("/") || pp.equals("/storage");
+    }
+
+    /** Keys while the source browser is open. */
+    private boolean browseKey(int keyCode, KeyEvent event) {
+        if (event.getRepeatCount() > 0) return true;
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_BACK:
+                if ("/".equals(browsePath) || atStorageRoot()) {
+                    browsePath = null; // leave the browser
+                } else {
+                    // one level up
+                    String p = browsePath.endsWith("/")
+                            ? browsePath : browsePath + "/";
+                    int cut = p.lastIndexOf('/', p.length() - 2);
+                    browsePath = (cut <= 0) ? "/" : p.substring(0, cut);
+                    loadBrowseDir();
+                }
+                invalidate();
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                browsePath = null;
+                invalidate();
+                return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (browseSel > 0) {
+                    browseSel--;
+                    if (browseSel < browseScroll) browseScroll = browseSel;
+                    invalidate();
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (browseSel < browseList.size() - 1) {
+                    browseSel++;
+                    int vis = visibleRows();
+                    if (browseSel >= browseScroll + vis) {
+                        browseScroll = browseSel - vis + 1;
+                    }
+                    invalidate();
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                if (browseSel < browseList.size()) {
+                    java.io.File f = browseList.get(browseSel).f;
+                    if (f.isDirectory()) {
+                        browsePath = f.getAbsolutePath();
+                        loadBrowseDir();
+                    } else {
+                        addSource(f);
+                    }
+                }
+                return true;
+        }
+        return true;
+    }
+
+    /** Appends one file to the library queue and selects it. */
+    private void addSource(java.io.File f) {
+        Track t = new Track();
+        String name = f.getName();
+        int dot = name.lastIndexOf('.');
+        t.title = (dot > 0) ? name.substring(0, dot) : name;
+        t.artist = "Added";
+        t.duration = -1;
+        t.path = f.getAbsolutePath();
+        tracks.add(t);
+        Toast.makeText(getContext(), "ADDED: " + t.title,
                 Toast.LENGTH_SHORT).show();
         invalidate();
     }
@@ -462,6 +728,11 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
 
     @Override
     public boolean onKey(int keyCode, KeyEvent event) {
+        // options menu takes over every key while open
+        if (menu.isOpen()) return menu.onKey(keyCode);
+        // source browser takes over while open
+        if (browsePath != null) return browseKey(keyCode, event);
+
         switch (keyCode) {
             case KeyEvent.KEYCODE_BACK:
                 if (event.getRepeatCount() == 0) {
@@ -474,23 +745,35 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 }
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                if (event.getRepeatCount() == 0) cycleRepeat();
+                if (event.getRepeatCount() == 0) openOptionsMenu();
                 return true;
             case KeyEvent.KEYCODE_STAR:
                 if (event.getRepeatCount() == 0) toggleShuffle();
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (showNow && event.getRepeatCount() <= 2) changeVolume(0.1f);
-                return true;
+                if (showNow) {
+                    if (event.getRepeatCount() <= 2) changeVolume(0.1f);
+                    return true;
+                }
+                break;   // list mode: fall through to list navigation
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (showNow && event.getRepeatCount() <= 2) changeVolume(-0.1f);
-                return true;
+                if (showNow) {
+                    if (event.getRepeatCount() <= 2) changeVolume(-0.1f);
+                    return true;
+                }
+                break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (showNow && event.getRepeatCount() <= 2) seek(-5000);
-                return true;
+                if (showNow) {
+                    if (event.getRepeatCount() <= 2) seek(-5000);
+                    return true;
+                }
+                break;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (showNow && event.getRepeatCount() <= 2) seek(5000);
-                return true;
+                if (showNow) {
+                    if (event.getRepeatCount() <= 2) seek(5000);
+                    return true;
+                }
+                break;
         }
         if (!showNow) {
             // list navigation
@@ -527,6 +810,8 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (menu.isOpen()) return menu.onKeyUp(keyCode);
+        if (browsePath != null) return true; // browser eats key-ups
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -561,31 +846,112 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
 
     // ---------------------------------------------------------------- art
 
+    /**
+     * Some firmwares' MediaMetadataRetriever never extracts embedded
+     * pictures, so we scan the ID3v2 tag ourselves for an APIC frame
+     * (v2.3 and v2.4 both: the frame size encoding differs).
+     */
+    private static byte[] id3Apic(String path) {
+        try {
+            java.io.RandomAccessFile raf = new java.io.RandomAccessFile(path, "r");
+            byte[] head = new byte[10];
+            raf.readFully(head);
+            if (head[0] != 'I' || head[1] != 'D' || head[2] != '3') {
+                raf.close();
+                return null;
+            }
+            int ver = head[3] & 0xFF;
+            int tagSize = ((head[6] & 0x7F) << 21) | ((head[7] & 0x7F) << 14)
+                    | ((head[8] & 0x7F) << 7) | (head[9] & 0x7F);
+            int toRead = Math.min(tagSize, 2 * 1024 * 1024);
+            byte[] tag = new byte[toRead];
+            raf.readFully(tag);
+            raf.close();
+            int pos = 0;
+            while (pos + 10 <= toRead) {
+                if (tag[pos] == 0) break;   // padding
+                String id = new String(tag, pos, 4, "ISO-8859-1");
+                int fs = ((tag[pos + 4] & 0xFF) << 24) | ((tag[pos + 5] & 0xFF) << 16)
+                        | ((tag[pos + 6] & 0xFF) << 8) | (tag[pos + 7] & 0xFF);
+                if (ver >= 4) { // v2.4 uses syncsafe frame sizes
+                    fs = ((fs & 0x7F000000) >>> 3) | ((fs & 0x007F0000) >>> 2)
+                            | ((fs & 0x00007F00) >>> 1) | (fs & 0x0000007F);
+                }
+                if (fs <= 0 || pos + 10 + fs > toRead) break;
+                if (id.equals("APIC")) {
+                    int end = pos + 10 + fs;
+                    int e = pos + 10;
+                    int enc = tag[e] & 0xFF;
+                    e++;                      // encoding byte
+                    while (e < end && tag[e] != 0) e++;   // mime
+                    e++;                      // mime terminator
+                    e++;                      // picture type
+                    if (enc == 0) {           // latin-1 description
+                        while (e < end && tag[e] != 0) e++;
+                        e++;
+                    } else {                  // utf-16 description
+                        while (e + 1 < end && !(tag[e] == 0 && tag[e + 1] == 0)) e++;
+                        e += 2;
+                    }
+                    if (e < end) {
+                        byte[] img = java.util.Arrays.copyOfRange(tag, e, end);
+                        if (img.length > 4) return img;
+                    }
+                }
+                pos += 10 + fs;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     /** Ordered Bayer 4x4 thresholds, scaled to 0..255. */
     private static final int[][] BAYER = {
             {8, 136, 40, 168}, {200, 72, 232, 104},
             {56, 184, 24, 152}, {248, 120, 216, 88}};
 
-    /** Reduces art to white-on-black dithered pixels (the Nothing look). */
-    private static Bitmap dither(Bitmap src, int size) {
-        Bitmap small = Bitmap.createScaledBitmap(src, size, size, true);
-        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                int px = small.getPixel(x, y);
+    /**
+     * Reduces art to white-on-black dithered pixels covering the whole
+     * screen (center-crop scaled), the Nokia player look.
+     */
+    private static Bitmap ditherBg(Bitmap src, int w, int h) {
+        float scale = Math.max(w / (float) src.getWidth(),
+                h / (float) src.getHeight());
+        int sw = Math.round(src.getWidth() * scale);
+        int sh = Math.round(src.getHeight() * scale);
+        Bitmap cover = Bitmap.createScaledBitmap(src, sw, sh, true);
+        int offX = Math.max(0, (sw - w) / 2);
+        int offY = Math.max(0, (sh - h) / 2);
+        Bitmap crop = Bitmap.createBitmap(cover, offX, offY,
+                Math.min(w, cover.getWidth()), Math.min(h, cover.getHeight()));
+        int cw = crop.getWidth(), ch = crop.getHeight();
+        int[] in = new int[cw * ch];
+        crop.getPixels(in, 0, cw, 0, 0, cw, ch);
+        crop.recycle();
+        if (cover != src && cover != crop) cover.recycle();
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        int[] outPx = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            int sy = Math.min(y, ch - 1);
+            int bay = BAYER[sy & 3][0];
+            for (int x = 0; x < w; x++) {
+                int sx = Math.min(x, cw - 1);
+                int px = in[sy * cw + sx];
                 int a = (px >>> 24) & 0xFF;
                 int lum = (int) (0.3 * ((px >> 16) & 0xFF)
                         + 0.59 * ((px >> 8) & 0xFF) + 0.11 * (px & 0xFF));
-                boolean white = a > 40 && lum > BAYER[y & 3][x & 3];
-                out.setPixel(x, y, white ? 0xFFFFFFFF : 0xFF000000);
+                boolean white = a > 40 && lum > BAYER[sy & 3][x & 3];
+                outPx[y * w + x] = white ? 0xFFFFFFFF : 0xFF000000;
             }
         }
-        small.recycle();
+        out.setPixels(outPx, 0, w, 0, 0, w, h);
         return out;
     }
 
     private void loadArt() {
         final long key = idx;
+        final int w = getWidth();
+        final int h = getHeight();
         final String path = (idx >= 0 && idx < tracks.size())
                 ? tracks.get(idx).path : null;
         new Thread(new Runnable() {
@@ -594,15 +960,18 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 Bitmap result = null;
                 try {
                     Bitmap cached = artCache.get(key);
-                    if (cached == null && path != null) {
+                    if (cached == null && path != null && w > 0 && h > 0) {
                         MediaMetadataRetriever mmr = new MediaMetadataRetriever();
                         mmr.setDataSource(path);
                         byte[] data = mmr.getEmbeddedPicture();
                         mmr.release();
+                        if (data == null) data = id3Apic(path); // fw fallback
+                        android.util.Log.i("MusicView",
+                                "loadArt: embedded=" + (data != null));
                         if (data != null) {
                             Bitmap full = BitmapFactory.decodeByteArray(data, 0, data.length);
                             if (full != null) {
-                                cached = dither(full, ART_SIZE);
+                                cached = ditherBg(full, w, h);
                                 full.recycle();
                                 artCache.put(key, cached);
                             }
@@ -632,11 +1001,14 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         c.drawBitmap(Ui.background(W, H), 0, 0, null);
         if (!hasPermission()) {
             drawNoAccess(c, W, H);
+        } else if (browsePath != null) {
+            drawBrowse(c, W, H);
         } else if (!showNow) {
             drawList(c, W, H);
         } else {
             drawNow(c, W, H);
         }
+        menu.draw(c, W, H);
     }
 
     private void drawNoAccess(Canvas c, int W, int H) {
@@ -693,6 +1065,26 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     }
 
     private void drawNow(Canvas c, int W, int H) {
+        // album art as full-screen dithered background (Nokia player look);
+        // dimmed so the overlays stay readable
+        if (art != null) {
+            c.drawBitmap(art, 0, 0, null);
+            c.drawColor(0x99000000);
+        } else {
+            // placeholder: faint dot field with a note glyph
+            Paint dot = Ui.fill(0xFF222222);
+            for (int yy = 34; yy < H - 30; yy += 12) {
+                for (int xx = 8; xx < W; xx += 12) {
+                    c.drawCircle(xx, yy, 1.1f, dot);
+                }
+            }
+            Paint note = Ui.text(44, 0xFF3A3A3A, null);
+            note.setTextAlign(Paint.Align.CENTER);
+            c.drawText("\u266B", W / 2f, H / 2f + 10, note);
+            c.drawColor(0x88000000);
+        }
+
+        // header
         Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
         th.setTextAlign(Paint.Align.CENTER);
         c.drawText("MUSIC PLAYER", W / 2f, 20, th);
@@ -723,40 +1115,19 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             c.drawRect(6, barY - 1, 6 + (W - 12) * frac, barY + 1, Ui.fill(Ui.FG));
         }
 
-        // album art: dithered monochrome or a placeholder disc
-        int ax = (W - ART_SIZE) / 2;
-        int ay = 56;
-        Paint frame = Ui.fill(0xFF333333);
-        frame.setStyle(Paint.Style.STROKE);
-        c.drawRect(ax - 1, ay - 1, ax + ART_SIZE + 1, ay + ART_SIZE + 1, frame);
-        if (art != null) {
-            c.drawBitmap(art, ax, ay, null);
-        } else {
-            // spinning-disc placeholder
-            Paint dot = Ui.fill(0xFF2A2A2A);
-            for (int yy = ay + 5; yy < ay + ART_SIZE; yy += 10) {
-                for (int xx = ax + 5; xx < ax + ART_SIZE; xx += 10) {
-                    c.drawCircle(xx, yy, 1.2f, dot);
-                }
-            }
-            Paint note = Ui.text(40, Ui.DIM, null);
-            note.setTextAlign(Paint.Align.CENTER);
-            c.drawText("\u266B", W / 2f, ay + ART_SIZE / 2f + 14, note);
-        }
-
-        // title + artist
+        // title + artist, pinned above the control row
         Track t = (idx >= 0 && idx < tracks.size()) ? tracks.get(idx) : null;
         Paint tit = Ui.text(13, Ui.FG, Ui.NDOT);
         tit.setTextAlign(Paint.Align.CENTER);
         c.drawText(ellipsize(tit, t != null ? t.title : "NOTHING PLAYING",
-                W - 20), W / 2f, ay + ART_SIZE + 22, tit);
+                W - 20), W / 2f, H - 92, tit);
         Paint art_ = Ui.text(11, Ui.DIM, null);
         art_.setTextAlign(Paint.Align.CENTER);
         c.drawText(ellipsize(art_, t != null ? t.artist : "", W - 40),
-                W / 2f, ay + ART_SIZE + 38, art_);
+                W / 2f, H - 76, art_);
 
         // control glyphs:  prev | play/pause | next
-        float cy = ay + ART_SIZE + 58;
+        float cy = H - 54;
         Paint g = Ui.fill(playing ? Ui.FG : Ui.RED);
         // prev: two left triangles
         triangle(c, W / 2f - 46, cy, -6, g);
@@ -777,7 +1148,56 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                         + "  S:" + (shuffle ? "ON" : "OFF"),
                 W / 2f, cy + 20, st);
 
-        Ui.softkeyBar(c, W, H, "", "RPT");
+        Ui.softkeyBar(c, W, H, "", "");
+    }
+
+    /** Source browser: folders + audio files, ADD on the focused file. */
+    private void drawBrowse(Canvas c, int W, int H) {
+        Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
+        th.setTextAlign(Paint.Align.CENTER);
+        c.drawText("ADD SOURCE", W / 2f, 20, th);
+        Paint pt = Ui.text(9, Ui.DIM, null);
+        pt.setTextAlign(Paint.Align.CENTER);
+        String p = "/".equals(browsePath) ? "choose storage" : browsePath;
+        if (p.startsWith("/sdcard")) p = p.substring(7);
+        c.drawText(p.length() > 32 ? "\u2026" + p.substring(p.length() - 31) : p,
+                W / 2f, 34, pt);
+        Ui.dottedLine(c, 6, 40, W - 6, 40, Ui.DIM);
+
+        if (browseNoAccess) {
+            Paint d = Ui.text(12, Ui.DIM, Ui.NDOT);
+            d.setTextAlign(Paint.Align.CENTER);
+            c.drawText("NO ACCESS", W / 2f, 100, d);
+        } else if (browseList.isEmpty()) {
+            Paint d = Ui.text(12, Ui.DIM, Ui.NDOT);
+            d.setTextAlign(Paint.Align.CENTER);
+            c.drawText("EMPTY FOLDER", W / 2f, 100, d);
+        }
+        int first = Math.max(0, Math.min(browseScroll, browseList.size() - 1));
+        for (int i = first; i < browseList.size()
+                && i < first + visibleRows(); i++) {
+            float y = HEADER_H + 20 + (i - first) * ROW_H;
+            boolean focused = (i == browseSel);
+            BrowseItem bi = browseList.get(i);
+            boolean isDir = bi.f.isDirectory();
+            if (focused) {
+                c.drawRect(0, y, W, y + ROW_H, Ui.fill(Ui.FG));
+            } else {
+                Ui.dottedLine(c, 6, y, W - 6, y, 0xFF333333);
+            }
+            String name = bi.name;
+            if (isDir) name = "\u25A6 " + name;   // folder squares glyph
+            Paint tp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
+            tp.setTextAlign(Paint.Align.LEFT);
+            String s = ellipsize(tp, name, W - 56);
+            c.drawText(s, 10, y + 18, tp);
+            if (!isDir) {
+                Paint ap = Ui.text(9, focused ? Ui.BG : Ui.DIM, null);
+                ap.setTextAlign(Paint.Align.RIGHT);
+                c.drawText("ADD", W - 8, y + 18, ap);
+            }
+        }
+        Ui.softkeyBar(c, W, getHeight(), "", "");
     }
 
     /** Simple filled triangle pointing sideways (control glyph). */
