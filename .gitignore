@@ -1,18 +1,11 @@
-# Built by Android Studio / Gradle
 .gradle/
 build/
 local.properties
-*.apk.idesigndir/
-
-# IDE
 .idea/
 *.iml
-captures/
-
-# Signing
 *.jks
 *.keystore
-!debug.keystore
-
-# OS
-.DS_Store
+keystore.properties
+captures/
+.externalNativeBuild/
+.cxx/
