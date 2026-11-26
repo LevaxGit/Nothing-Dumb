@@ -9,7 +9,8 @@ Personal project by the owner, to be shared publicly on Reddit (r/dumbphones). T
 ## Tech stack
 - Java (not Kotlin), plain Android Views. Most UI is drawn in code by the `*View` classes; there is only one XML layout (`activity_launcher.xml`).
 - Package / applicationId: `com.nothing.dumb.launcher` (no suffix). Do not add an `applicationIdSuffix`.
-- minSdk 27. Do not use APIs above 27 without a version check.
+- minSdk 26, targetSdk 27, compileSdk 34 (see `app/build.gradle`). targetSdk is pinned to 27 (Android 8.1) on purpose: it keeps the launcher free of newer background-execution, runtime-prompt and adaptive-icon requirements on the target phones. Raising it is not a cosmetic change: at targetSdk 30+ Android applies package-visibility filtering, so the manifest needs a `<queries>` block or the app menu silently loses entries; at targetSdk 29+ scoped storage breaks the `MediaStore` / file-path reads in Photos, Music and Video. Do both before touching targetSdk. Do not use APIs above 27 without a version check.
+- Build needs JDK 17–21 (AGP 8.5; newer JDKs break jlink). `gradle.properties` pins `org.gradle.java.home` to a local JDK 17 path, so a fresh clone must point that at its own JDK 17–21 install.
 - Gradle wrapper 8.13. Build: `./gradlew assembleDebug`
 - Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk`
   If it fails with INSTALL_FAILED_UPDATE_INCOMPATIBLE, the phone has a build signed with a different debug key: `adb uninstall com.nothing.dumb.launcher` first (this deletes the app's data on the phone, which is fine on test phones).
@@ -20,13 +21,13 @@ Personal project by the owner, to be shared publicly on Reddit (r/dumbphones). T
 - Test phone: ZEFFO 17Pro, Android 11, 240x320 px, density 130 (an override of 110 was active).
 - ZEFFO keys (verified with `adb shell getevent -l`): KEY_MENU (left softkey), KEY_BACK (right softkey), arrows, KEY_ENTER (OK), KEY_SEND (Call), digits 0-9, `#` (KEY_NUMERIC_POUND), `*` (probably KEY_SWITCHVIDEOMODE, to be confirmed). End sends KEY_POWER, which apps cannot intercept. The phone also has a touch panel; the launcher is D-pad-only.
 - The main phone's key codes have NOT been verified yet.
-- Test on both phones before any release. Android 11 differs from 8.1 in package visibility and storage access (see Known risks).
+- Test on both phones before any release. Android 11 differs from 8.1 in package visibility and storage access, but targetSdk 27 currently shields the launcher from both (see Known risks).
 
 ## Architecture
 `LauncherActivity` is a state machine with a `Mode` enum: `IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS, LOCAL`. `onKeyDown` / `onKeyUp` pass the key to the active mode's handler or view. `LOCAL` hosts the built-in apps via `currentLocal`.
 
 Classes (27): `LauncherActivity`, `IdleView` (home), `MenuView` (app menu, reorder, folders, "Other Apps" folder), `LocalMenu` + `LocalApps` (built-in apps menu), `T9` + `T9SearchView`, `ContextMenuView`, `SettingsView`, `SettingsStore`, `NotificationListener` (service), `NotifStore`, `NotificationCenterView`, `ContactsView`, `CallLogView`, `ClockView` (with alarm receiver), `CalculatorView`, `NotesView`, `MusicView`, `PhotosView`, `VideoListView`, `SnakeView`, `AppRepository`, `AppInfo`, `IconPacks`, `IconUtil`, `Ui`.
-Built-in apps menu: Calculator, Notes, Snake, Music player, Contacts, Call log, Photos, Video, Clock, Gallery, Calendar, Other Apps.
+Built-in apps menu: Calculator, Notes, Snake, Music, Contacts, Call log, Photos, Video, Clock, plus the "Other Apps" folder (everything else installed). Gallery and Calendar are not built-ins: when the firmware ships them they are only shortcuts to those external apps.
 
 Manifest: HOME launcher activity, notification listener service, alarm receiver.
 Permissions: READ_CONTACTS, READ_CALL_LOG, READ_EXTERNAL_STORAGE, PACKAGE_USAGE_STATS, BLUETOOTH, BLUETOOTH_ADMIN, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, BIND_NOTIFICATION_LISTENER_SERVICE.
@@ -42,7 +43,7 @@ Left softkey = MENU (82), right softkey = BACK (4).
 | IDLE | CENTER (23/66) short | open app menu |
 | IDLE | CENTER long | toggle "dumb mode" |
 | IDLE | CALL (5) | open dialer |
-| IDLE | digits | speed dial |
+| IDLE | digits 2–9 | speed dial (0 and 1 are unassigned) |
 | IDLE | BACK (4) | consumed, nothing happens |
 | MENU | digits | open T9 search with that digit |
 | MENU | D-pad | move focus |
@@ -59,8 +60,8 @@ Center-key handling uses `centerLong` and `suppressCenterUp` so a held OK press 
 - The screen is tiny (240x320). Prefer large readable text, few items per screen, clear D-pad focus states, no 1px details. Every screen must be fully usable with the D-pad and softkeys only.
 
 ## Known risks and issues
-- Android 11 package visibility: the app menu may list too few apps unless the manifest declares what it queries. Check `targetSdk` and `<queries>` if the menu looks incomplete.
-- Storage: Photos, Music, Video and Gallery screens may behave differently on Android 10+ (scoped storage) than on 8.1.
+- Android 11 package visibility: currently a non-issue, because targetSdk 27 exempts the app from filtering. If targetSdk is raised to 30+, add a `<queries>` block for the intents the launcher resolves, or the app menu and firmware shortcuts will list too few apps.
+- Storage: Photos, Music and Video read `MediaStore` and file paths. They work on 8.1 and, thanks to targetSdk 27, still on Android 11. At targetSdk 29+ scoped storage would require reworking those queries (and `READ_MEDIA_*` on 33+).
 - `NotificationCenterView` has javac deprecation/unchecked notes, and `app/build.gradle` has a deprecated property-assignment warning. Harmless; fix only when touching those files.
 - Small-screen text size changes with the display density override (110 vs 130).
 
