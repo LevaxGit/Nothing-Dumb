@@ -8,7 +8,7 @@ Personal project by the owner, to be shared publicly on Reddit (r/dumbphones). T
 
 ## Tech stack
 - Java (not Kotlin), plain Android Views. Most UI is drawn in code by the `*View` classes; there is only one XML layout (`activity_launcher.xml`).
-- Package / applicationId: `com.nothing.dumb.launcher` (no suffix). Do not add an `applicationIdSuffix`.
+- Package / applicationId: release builds use `com.nothing.dumb.launcher` with no suffix; debug builds use the `.dev` suffix (`com.nothing.dumb.launcher.dev`), set via `applicationIdSuffix` on the debug build type only.
 - minSdk 26, targetSdk 27, compileSdk 34 (see `app/build.gradle`). targetSdk is pinned to 27 (Android 8.1) on purpose: it keeps the launcher free of newer background-execution, runtime-prompt and adaptive-icon requirements on the target phones. Raising it is not a cosmetic change: at targetSdk 30+ Android applies package-visibility filtering, so the manifest needs a `<queries>` block or the app menu silently loses entries; at targetSdk 29+ scoped storage breaks the `MediaStore` / file-path reads in Photos, Music and Video. Do both before touching targetSdk. Do not use APIs above 27 without a version check.
 - Build needs JDK 17–21 (AGP 8.5; newer JDKs break jlink). `gradle.properties` pins `org.gradle.java.home` to a local JDK 17 path, so a fresh clone must point that at its own JDK 17–21 install.
 - Gradle wrapper 8.13. Build: `./gradlew assembleDebug`

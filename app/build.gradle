@@ -17,6 +17,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debug installs side by side with a release build.
+            applicationIdSuffix '.dev'
+        }
         release {
             minifyEnabled false
         }
