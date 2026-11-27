@@ -39,3 +39,71 @@
 - `MENU (Left Softkey)`: Opens Context Menu.
 - `BACK (Right Softkey)`: Exits Reorder mode if in reorder mode; exits "Other Apps" folder if inside folder; returns to Home screen (IDLE mode) otherwise.
 - `Digits 0–9`: Opens T9 app search with the pressed numeric digit.
+
+## Notification / action center and quick settings
+
+### What it can do
+- **Quick Tiles Row:** 5 toggleable quick settings tiles:
+  - **Wi-Fi (`W`):** Toggles Wi-Fi state ON/OFF.
+  - **Bluetooth (`B`):** Toggles Bluetooth state ON/OFF.
+  - **Sound (`S`):** Toggles ringer mode between Normal and Vibrate.
+  - **Torch (`T`):** Toggles camera LED flashlight ON/OFF.
+  - **Settings Gear:** Shortcut to open launcher Settings.
+  - Tile Styling: Filled white square with black glyph when ON; dotted rectangle with white glyph when OFF; solid red border when focused.
+- **Clear All Notifications:** Dedicated "CLEAR ALL" action with notification count badge to wipe all current notifications from memory.
+- **Notification Cards List:** Displays up to 20 recent notification cards (newest first). Each card displays the notification title, source app label, time (HH:mm), and body text preview. Focused card highlights with dark gray background. Selecting a notification launches its app.
+- **Multi-Section D-pad Navigation:** Seamless navigation between 3 focus sections: Quick Tiles row (section 0), Clear All row (section 1), and Notification cards list (section 2).
+
+### Keys used
+- `LEFT / RIGHT`: Moves focus between tiles in the Quick Tiles row (when section 0 is focused).
+- `UP / DOWN`: Moves focus vertically between sections (Quick tiles → Clear All → Notification cards) and scrolls through notification cards when in the cards list.
+- `CENTER / OK / ENTER`:
+  - In Quick Tiles section: Toggles selected quick tile state (Wi-Fi, Bluetooth, Sound, Flashlight) or opens Settings (gear tile).
+  - In Clear All section: Clears all notifications from memory.
+  - In Notification Cards section: Launches the source app of the selected notification card.
+- `BACK` or `MENU`: Dismisses the Notification / Action Center and returns to Home screen.
+
+## Settings
+
+### What it can do
+- **Full-Screen S30 List View:** Vertical list displaying setting label on the left, current state/option on the right, dotted separators, and high-contrast inverted white bar on focused row.
+- **Launcher Option Management:**
+  - **Icon style:** Toggles between Monochrome (white outline dot matrix icons) and Original (full-color app icons).
+  - **Icon pack:** Cycles through installed third-party icon packs or "None".
+  - **Wallpaper:** Cycles wallpaper themes (Black, Gray, Dot grid).
+  - **Grid style:** Toggles main app menu display mode between Grid (3x4) and List view.
+  - **Screen time:** Toggles home screen daily app usage counter (prompts system Usage Access settings if permission needed).
+  - **Typing language:** Toggles notes typing keyboard language between English (`abc`) and Russian (`рус`).
+  - **Notifications:** Displays notification listener status or opens system permission settings.
+  - **Dumb mode:** Toggles Dumb Mode ON/OFF (requires at least one starred favorite app).
+  - **Hidden apps:** Opens unhide picker to manage and restore hidden apps.
+  - **T9 search:** Opens T9 app search directly.
+  - **Reset settings:** Wipes saved settings (order, wallpaper, icon pack, style) back to default defaults.
+  - **About:** Displays launcher version info (`v0.2`).
+
+### Keys used
+- `UP / DOWN`: Scrolls focus up and down through the settings list with automatic scrolling.
+- `CENTER / OK / ENTER`: Selects, toggles, or triggers the focused setting item.
+- `BACK` or `MENU`: Exits Settings and returns to App Menu (or previous view).
+
+## Clock
+
+### What it can do
+- **4 Built-in Clock Utilities (Tabbed):**
+  - **CLOCK:** Large dot-matrix digital clock (HH:mm) and date (DD.MM.YYYY) with decorative dot accents.
+  - **ALARM:** Persistent alarm manager. Type 4 digits (HHMM) via keypad to set alarm time. Toggle alarm ON/OFF. Alarm triggers via system `AlarmManager` with rising beeps and toast notification even if the launcher is idle or killed.
+  - **STOPWATCH:** Digital stopwatch with millisecond precision (`MM:SS.d`). Start/pause and reset.
+  - **TIMER:** Countdown timer with seconds duration typed via numeric keypad (up to 9999s). Start/pause countdown and play alarm tone when finished ("TIME'S UP").
+
+### Keys used
+- `LEFT / RIGHT`: Switches active tab (CLOCK ↔ ALARM ↔ STOPWATCH ↔ TIMER).
+- `CENTER / OK / ENTER`:
+  - On **ALARM** tab: Toggles alarm ON/OFF (once time is set).
+  - On **STOPWATCH** tab: Starts or pauses the stopwatch.
+  - On **TIMER** tab: Starts or pauses the timer countdown.
+- `Digits 0–9`:
+  - On **ALARM** tab: Types 4 digits (HHMM) to set alarm time (automatically saves & arms alarm upon 4th digit).
+  - On **STOPWATCH** tab: `0` key resets stopwatch to `00:00.0`.
+  - On **TIMER** tab: Types duration in seconds before starting countdown.
+- `* (Star Key)`: Clears typed digit buffer on ALARM and TIMER tabs.
+- `BACK` or `MENU`: Exits Clock app and returns to App Menu / previous view.
