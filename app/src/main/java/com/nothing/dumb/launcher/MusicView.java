@@ -99,6 +99,15 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     private int lyricScroll = 0;
     private boolean lyricLoading = false;
 
+    // synced (LRC) lyrics: set when the embedded text carries timestamps
+    private Lrc lrc = null;
+    private List<String> syncWrapped = null;   // wrapped rows of every synced line
+    private int[] syncFirstRow = null;         // first wrapped row of each line
+    private int[] syncRowCount = null;         // number of wrapped rows of each line
+    private int[] syncRowLine = null;          // which line each wrapped row belongs to
+    private int lyricBrowse = 0;               // manual scroll offset, in rows
+    private long lyricBrowseAt = 0;            // when the user last scrolled by hand
+
     private AudioManager audio;
     private AudioFocusRequest focusRequest;
 
@@ -258,7 +267,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         public void run() {
             if (idx >= 0 && playing) {
                 invalidate();
-                handler.postDelayed(this, 500);
+                handler.postDelayed(this, lyricShow ? 250 : 500);
             }
         }
     };
@@ -333,6 +342,9 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     startTick();
                     lyricFor = null;   // lyrics re-parse for the new file
                     lyricLines = null;
+                    lrc = null;
+                    syncWrapped = null;
+                    lyricBrowse = 0;
                     lyricShow = false;
                     lyricLoading = true;
                     loadArt();   // kick off dithered background art
@@ -1193,16 +1205,26 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 // embedded lyrics: parse once per file on this same
                 // background thread
                 List<String> newLyrics = null;
+                Lrc newLrc = null;
                 if (path != null && !path.equals(lyricFor)) {
                     String raw = id3Uslt(path);
                     if (raw != null) {
-                        newLyrics = new ArrayList<>();
-                        for (String ln : raw.split("\n")) {
-                            newLyrics.add(ln.trim());
+                        List<String> lines = new ArrayList<>(
+                                java.util.Arrays.asList(raw.split("\\r\\n|\\r|\\n")));
+                        Lrc parsed = Lrc.parse(lines);
+                        if (parsed.isSynced()) {
+                            // timestamped (LRC) lyrics: follow the playback position
+                            newLrc = parsed;
+                            newLyrics = new ArrayList<>(
+                                    java.util.Arrays.asList(parsed.texts));
+                        } else {
+                            // plain lyrics: header tags removed, scrolled by hand
+                            newLyrics = Lrc.plainLines(lines);
                         }
                     }
                 }
                 final List<String> fLyrics = newLyrics;
+                final Lrc fLrc = newLrc;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -1210,6 +1232,9 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                         if (path != null && !path.equals(lyricFor)) {
                             lyricFor = path;
                             lyricLines = fLyrics;   // null = file has none
+                            lrc = fLrc;
+                            syncWrapped = null;
+                            lyricBrowse = 0;
                             lyricScroll = 0;
                             lyricShow = lyricShow && fLyrics != null;
                             lyricLoading = false;
@@ -1235,6 +1260,13 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     }
 
     private void scrollLyrics(int dir) {
+        if (lrc != null && lrc.isSynced()) {
+            // synced lyrics follow the song; UP/DOWN browse for 3 seconds
+            lyricBrowse += dir;
+            lyricBrowseAt = System.currentTimeMillis();
+            invalidate();
+            return;
+        }
         if (lyricWrapped == null) return;
         lyricScroll = Math.max(0, Math.min(lyricWrapped.size() - 1,
                 lyricScroll + dir));
@@ -1271,6 +1303,95 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         return out;
     }
 
+    /** Wraps every synced line to the screen and remembers where each one starts. */
+    private void wrapSynced() {
+        Paint p = Ui.text(12, Ui.FG, null);
+        int maxW = getWidth() - 36;   // room for the red marker on the left
+        int n = lrc.texts.length;
+        syncWrapped = new ArrayList<>();
+        syncFirstRow = new int[n];
+        syncRowCount = new int[n];
+        List<Integer> rowLine = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            syncFirstRow[i] = syncWrapped.size();
+            String line = lrc.texts[i];
+            int rows = 0;
+            while (!line.isEmpty() && p.measureText(line) > maxW) {
+                int cut = line.length();
+                while (cut > 1 && p.measureText(line.substring(0, cut)) > maxW) {
+                    cut--;
+                }
+                int space = line.lastIndexOf(' ', cut);
+                if (space > 0) cut = space;
+                syncWrapped.add(line.substring(0, cut));
+                rowLine.add(i);
+                line = line.substring(cut).trim();
+                rows++;
+            }
+            syncWrapped.add(line);   // may be "" for an instrumental gap
+            rowLine.add(i);
+            syncRowCount[i] = rows + 1;
+        }
+        syncRowLine = new int[rowLine.size()];
+        for (int i = 0; i < syncRowLine.length; i++) syncRowLine[i] = rowLine.get(i);
+    }
+
+    /**
+     * Synced lyrics: the line being sung is bright with a red marker and
+     * kept near the middle of the panel; other lines are dim. UP/DOWN
+     * browse by hand and the view snaps back after 3 seconds.
+     */
+    private void drawSyncedLyrics(Canvas c, int W, int H) {
+        if (syncWrapped == null) wrapSynced();
+        if (lyricBrowse != 0
+                && System.currentTimeMillis() - lyricBrowseAt > 3000) {
+            lyricBrowse = 0;
+        }
+        int pos = 0;
+        if (player != null && prepared) {
+            try {
+                pos = player.getCurrentPosition();
+            } catch (Exception ignored) {
+            }
+        }
+        int cur = lrc.indexAt(pos);
+        int lineH = 15;
+        int top = 40;
+        int vis = Math.max(1, (H - BAR_H - top - 26) / lineH);
+        int rows = syncWrapped.size();
+
+        int curFirst = (cur < 0) ? 0 : syncFirstRow[cur];
+        int curCount = (cur < 0) ? 0 : syncRowCount[cur];
+        int base = curFirst - Math.max(0, (vis - curCount) / 2);
+        int maxTop = Math.max(0, rows - vis);
+        // clamp the manual offset so extra presses at the ends do nothing
+        lyricBrowse = Math.max(-base, Math.min(maxTop - base, lyricBrowse));
+        int topRow = Math.max(0, Math.min(maxTop, base + lyricBrowse));
+
+        Paint active = Ui.text(12, Ui.FG, null);
+        active.setTextAlign(Paint.Align.LEFT);
+        Paint dim = Ui.text(12, Ui.DIM, null);
+        dim.setTextAlign(Paint.Align.LEFT);
+        Paint dot = Ui.fill(Ui.RED);
+
+        for (int i = 0; i < vis && topRow + i < rows; i++) {
+            int r = topRow + i;
+            int line = syncRowLine[r];
+            boolean isActive = (line == cur);
+            float y = top + (i + 1) * lineH;
+            String text = syncWrapped.get(r);
+            if (isActive && text.isEmpty()) text = "...";
+            c.drawText(text, 20, y, isActive ? active : dim);
+            if (isActive && r == syncFirstRow[line]) {
+                c.drawCircle(10, y - 4, 2.5f, dot);
+            }
+        }
+
+        Paint hint = Ui.text(9, Ui.DIM, null);
+        hint.setTextAlign(Paint.Align.CENTER);
+        c.drawText("up/down = browse, 7 = close", W / 2f, H - BAR_H - 8, hint);
+    }
+
     /** Full-screen lyrics panel over the now-playing art. */
     private void drawLyrics(Canvas c, int W, int H) {
         // translucent panel so the art stays faintly visible
@@ -1285,6 +1406,10 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             d.setTextAlign(Paint.Align.CENTER);
             c.drawText(lyricLoading ? "LOADING..." : "NO LYRICS",
                     W / 2f, H / 2f, d);
+            return;
+        }
+        if (lrc != null && lrc.isSynced()) {
+            drawSyncedLyrics(c, W, H);
             return;
         }
         if (lyricWrapped == null) lyricWrapped = wrapLyrics();
