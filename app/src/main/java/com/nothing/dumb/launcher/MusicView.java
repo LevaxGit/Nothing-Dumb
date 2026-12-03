@@ -111,6 +111,9 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     private AudioManager audio;
     private AudioFocusRequest focusRequest;
 
+    // media session + notification: earbud buttons and notification controls
+    private MediaControls controls;
+
     // ---------------------------------------------------------------- setup
 
     public MusicView(Context c) {
@@ -143,8 +146,6 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     public void open() {
         audio = (AudioManager) getContext()
                 .getSystemService(Context.AUDIO_SERVICE);
-        getContext().registerReceiver(noisyReceiver,
-                new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         if (hasPermission()) {
             loadTracks();
         } else {
@@ -164,11 +165,8 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     @Override
     public void close() {
         // keep the music playing in the background like a real phone;
-        // only the UI goes away
-        try {
-            getContext().unregisterReceiver(noisyReceiver);
-        } catch (Exception ignored) {
-        }
+        // only the UI goes away (the unplug-earbuds listener stays on
+        // while a track is loaded, see registerNoisy)
         handler.removeCallbacks(tick);
         setVisibility(GONE);
     }
@@ -187,6 +185,10 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     @Override
     public void onActivityDestroy() {
         stopPlayback();
+        if (controls != null) {
+            controls.release();
+            controls = null;
+        }
     }
 
     // ---------------------------------------------------------------- library
@@ -272,6 +274,66 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         }
     };
 
+    private void ensureControls() {
+        if (controls != null) return;
+        controls = new MediaControls(getContext(), new MediaControls.Callbacks() {
+            @Override
+            public void onPlay() {
+                if (idx < 0) togglePlayPause();
+                else if (!playing) play();
+            }
+
+            @Override
+            public void onPause() {
+                pause();
+            }
+
+            @Override
+            public void onNext() {
+                nextTrack();
+            }
+
+            @Override
+            public void onPrev() {
+                prevTrack();
+            }
+
+            @Override
+            public void onStop() {
+                pause();
+            }
+
+            @Override
+            public void onSeekTo(long ms) {
+                if (player != null && prepared) {
+                    player.seekTo((int) ms);
+                    syncSession();
+                }
+            }
+        });
+    }
+
+    /** Tells the media session / notification what is playing right now. */
+    private void syncSession() {
+        if (idx < 0 || idx >= tracks.size()) {
+            if (controls != null) controls.stop();
+            return;
+        }
+        ensureControls();
+        Track t = tracks.get(idx);
+        long pos = 0;
+        long dur = t.duration;
+        if (player != null && prepared) {
+            try {
+                pos = player.getCurrentPosition();
+                int d = player.getDuration();
+                if (d > 0) dur = d;
+            } catch (Exception ignored) {
+            }
+        }
+        controls.update(t.title, t.artist, dur, pos, playing);
+    }
+
     private boolean focusAudio() {
         try {
             if (focusRequest == null) {
@@ -324,8 +386,35 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         }
     };
 
+    private boolean noisyRegistered = false;
+
+    /**
+     * Pause when headphones are unplugged. Registered as soon as a player
+     * exists and kept until playback stops, so it also works after the music
+     * screen was closed and the song plays in the background.
+     */
+    private void registerNoisy() {
+        if (noisyRegistered) return;
+        try {
+            getContext().registerReceiver(noisyReceiver,
+                    new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+            noisyRegistered = true;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void unregisterNoisy() {
+        if (!noisyRegistered) return;
+        noisyRegistered = false;
+        try {
+            getContext().unregisterReceiver(noisyReceiver);
+        } catch (Exception ignored) {
+        }
+    }
+
     private void ensurePlayer() {
         if (player == null) {
+            registerNoisy();
             player = new MediaPlayer();
             player.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                 @Override
@@ -349,6 +438,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     lyricLoading = true;
                     loadArt();   // kick off dithered background art
                     invalidate();
+                    syncSession();
                 }
             });
             player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
@@ -358,6 +448,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     Toast.makeText(getContext(), "Can't play this file",
                             Toast.LENGTH_SHORT).show();
                     invalidate();
+                    syncSession();
                     return true;
                 }
             });
@@ -393,6 +484,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             playing = true;
             startTick();
             invalidate();
+            syncSession();
         }
     }
 
@@ -402,6 +494,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             playing = false;
             handler.removeCallbacks(tick);
             invalidate();
+            syncSession();
         }
     }
 
@@ -430,12 +523,14 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             }
             player = null;
         }
+        unregisterNoisy();
         try {
             if (audio != null && focusRequest != null) {
                 audio.abandonAudioFocusRequest(focusRequest);
             }
         } catch (Exception ignored) {
         }
+        if (controls != null) controls.stop();
     }
 
     private void onTrackEnded() {
@@ -456,6 +551,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     prepared = false;
                     handler.removeCallbacks(tick);
                     invalidate();
+                    syncSession();   // idx is -1: removes the notification
                     return; // end of library, repeat off -> stop
                 }
             }
@@ -488,6 +584,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
             int dur = Math.max(1, player.getDuration());
             player.seekTo(Math.max(0, Math.min(dur - 500, pos)));
             invalidate();
+            syncSession();
         }
     }
 

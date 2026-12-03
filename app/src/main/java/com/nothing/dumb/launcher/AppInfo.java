@@ -16,6 +16,12 @@ public class AppInfo {
     /** Optional: exact activity to launch (resolved firmware shortcuts). */
     public String component;
 
+    /**
+     * Firmware shortcut role ("camera", "gallery", "video", "calendar"),
+     * null for ordinary apps. Used to draw a matching dot-matrix icon.
+     */
+    public String sysKind;
+
     public AppInfo(String packageName, String label, Drawable icon) {
         this.packageName = packageName;
         this.label = label;

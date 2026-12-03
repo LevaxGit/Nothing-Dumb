@@ -131,6 +131,7 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Ui.init(this);
+        GlyphIcons.init(this);
         setContentView(R.layout.activity_launcher);
 
         idleView = findViewById(R.id.idleView);
@@ -364,16 +365,28 @@ public class LauncherActivity extends Activity {
         android.content.pm.PackageManager pm = getPackageManager();
         AppInfo cam = systemTile(pm, new Intent(
                 android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
-        if (cam != null) out.add(cam);
+        if (cam != null) {
+            cam.sysKind = "camera";
+            out.add(cam);
+        }
         AppInfo gal = systemTile(pm, new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_APP_GALLERY));
-        if (gal != null && !dupOf(out, gal)) out.add(gal);
+        if (gal != null && !dupOf(out, gal)) {
+            gal.sysKind = "gallery";
+            out.add(gal);
+        }
         AppInfo vid = systemTile(pm, new Intent(Intent.ACTION_MAIN)
                 .addCategory("android.intent.category.APP_VIDEO"));
-        if (vid != null && !dupOf(out, vid)) out.add(vid);
+        if (vid != null && !dupOf(out, vid)) {
+            vid.sysKind = "video";
+            out.add(vid);
+        }
         AppInfo cal = systemTile(pm, new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_APP_CALENDAR));
-        if (cal != null && !dupOf(out, cal)) out.add(cal);
+        if (cal != null && !dupOf(out, cal)) {
+            cal.sysKind = "calendar";
+            out.add(cal);
+        }
         return out;
     }
 
@@ -436,6 +449,11 @@ public class LauncherActivity extends Activity {
                         b = IconPacks.packIcon(LauncherActivity.this,
                                 pack, name, 32, mono);
                     }
+                    // monochrome style: well-known apps get a glyph from the
+                    // Nothing glyph set, everything else its own silhouette
+                    if (b == null && mono) {
+                        b = GlyphIcons.forPackage(a.packageName);
+                    }
                     if (b == null) b = IconUtil.render(a.icon, 32, mono);
                     a.monoIcon = b;
                 }
@@ -446,6 +464,12 @@ public class LauncherActivity extends Activity {
                     if (name != null) {
                         b = IconPacks.packIcon(LauncherActivity.this,
                                 pack, name, 32, mono);
+                    }
+                    // monochrome style: firmware shortcuts get the same
+                    // dot-matrix line icons as the built-in apps instead of
+                    // the phone's own (colored or grey) icons
+                    if (b == null && mono && a.sysKind != null) {
+                        b = IconUtil.systemIcon(a.sysKind);
                     }
                     if (b == null) b = IconUtil.render(a.icon, 32, mono);
                     a.monoIcon = b;

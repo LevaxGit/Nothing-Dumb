@@ -117,6 +117,8 @@ public final class IconUtil {
      * transparent, red accents like the rest of the UI).
      */
     public static Bitmap localIcon(String pkg) {
+        Bitmap glyph = GlyphIcons.forLocal(pkg);
+        if (glyph != null) return glyph;   // Nothing glyph set
         try {
             Bitmap b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(b);
@@ -165,14 +167,25 @@ public final class IconUtil {
                     break;
                 }
                 case LocalApps.MUSIC: {
-                    // double eighth-note
-                    stroke.setStrokeWidth(2.5f);
-                    c.drawLine(12, 6, 12, 23, stroke);
-                    c.drawLine(20, 6, 20, 21, stroke);
-                    stroke.setStrokeWidth(3.5f);
-                    c.drawLine(12, 6, 20, 8, stroke);   // beam
-                    c.drawCircle(9.5f, 25, 3.5f, fill);
-                    c.drawCircle(17.5f, 23, 3.5f, fill);
+                    // beamed pair of eighth notes: two slanted heads,
+                    // two thin stems, one beam across the top
+                    c.save();
+                    c.rotate(-22, 9, 24);
+                    c.drawOval(new android.graphics.RectF(4.7f, 20.8f, 13.3f, 27.2f), fill);
+                    c.restore();
+                    c.save();
+                    c.rotate(-22, 21, 22);
+                    c.drawOval(new android.graphics.RectF(16.7f, 18.8f, 25.3f, 25.2f), fill);
+                    c.restore();
+                    c.drawRect(12.4f, 9f, 14.4f, 24f, fill);      // left stem
+                    c.drawRect(24.4f, 6.5f, 26.4f, 22f, fill);    // right stem
+                    android.graphics.Path beam = new android.graphics.Path();
+                    beam.moveTo(12.4f, 8.2f);
+                    beam.lineTo(26.4f, 5.6f);
+                    beam.lineTo(26.4f, 9.4f);
+                    beam.lineTo(12.4f, 12.0f);
+                    beam.close();
+                    c.drawPath(beam, fill);
                     break;
                 }
                 case LocalApps.CONTACTS: {
@@ -183,22 +196,20 @@ public final class IconUtil {
                     break;
                 }
                 case LocalApps.CALLLOG: {
-                    // classic handset, drawn diagonally: thick round-cap
-                    // handle + two round ear/mouth pieces at the ends
-                    c.save();
-                    c.rotate(-45, 16, 16);
-                    stroke.setStrokeWidth(4.5f);
+                    // classic telephone handset: a curved grip with an
+                    // ear piece and a mouth piece, plus a red call dot
+                    stroke.setStrokeWidth(3.8f);
                     stroke.setStrokeCap(Paint.Cap.ROUND);
-                    c.drawLine(9, 16, 23, 16, stroke);
-                    c.restore();
-                    fill.setAlpha(255);
-                    c.drawCircle(10, 22, 4.5f, fill);   // mouth piece
-                    c.drawCircle(22, 10, 4.5f, fill);   // ear piece
-                    // small red dot in the free corner (call accent)
+                    c.drawArc(new android.graphics.RectF(10, 10, 44, 44),
+                            180, 90, false, stroke);
+                    c.drawRoundRect(new android.graphics.RectF(22.5f, 7.8f, 31, 15.5f),
+                            2, 2, fill);                           // ear piece
+                    c.drawRoundRect(new android.graphics.RectF(7.8f, 22.5f, 15.5f, 31),
+                            2, 2, fill);                           // mouth piece
                     Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
                     red.setColor(Ui.RED);
                     red.setStyle(Paint.Style.FILL);
-                    c.drawCircle(25.5f, 25.5f, 3f, red);
+                    c.drawCircle(24, 24, 2.6f, red);
                     break;
                 }
                 case LocalApps.OTHER: {
@@ -244,6 +255,80 @@ public final class IconUtil {
                     c.drawCircle(16, 16, 1.5f, fill);
                     break;
                 }
+            }
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Dot-matrix line icon for a firmware shortcut tile (camera, gallery,
+     * calendar; "video" reuses the built-in Video icon). Same 32px white
+     * style with a red accent as {@link #localIcon}. Returns null for an
+     * unknown kind so the caller can fall back to the app's own icon.
+     */
+    public static Bitmap systemIcon(String kind) {
+        if (kind == null) return null;
+        Bitmap glyph = GlyphIcons.forKind(kind);
+        if (glyph != null) return glyph;   // Nothing glyph set
+        if ("video".equals(kind)) return localIcon(LocalApps.VIDEO);
+        try {
+            Bitmap b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(0xFFFFFFFF);
+            fill.setStyle(Paint.Style.FILL);
+            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            stroke.setColor(0xFFFFFFFF);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(2f);
+            Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
+            red.setColor(Ui.RED);
+            red.setStyle(Paint.Style.FILL);
+
+            switch (kind) {
+                case "camera":
+                    c.drawRoundRect(3, 9, 29, 27, 4, 4, stroke);   // body
+                    c.drawRect(11, 5, 21, 9, fill);                // viewfinder bump
+                    c.drawCircle(16, 18, 5.5f, stroke);            // lens
+                    c.drawCircle(25, 13.5f, 1.6f, red);            // flash dot
+                    break;
+                case "gallery":
+                    // back photo peeks out top-right, front photo has a
+                    // mountain and a sun (different from the single-frame
+                    // Photos icon)
+                    android.graphics.Path back = new android.graphics.Path();
+                    back.moveTo(9, 4);
+                    back.lineTo(28, 4);
+                    back.lineTo(28, 22);
+                    c.drawPath(back, stroke);                    // corner joined
+                    c.drawRect(4, 10, 24, 28, stroke);
+                    android.graphics.Path peak = new android.graphics.Path();
+                    peak.moveTo(7, 25);
+                    peak.lineTo(12, 18);
+                    peak.lineTo(17, 25);
+                    c.drawPath(peak, stroke);
+                    c.drawCircle(19, 15, 1.8f, fill);
+                    break;
+                case "calendar": {
+                    c.drawRoundRect(4, 6, 28, 29, 3, 3, stroke);
+                    c.drawLine(4, 12, 28, 12, stroke);              // header
+                    c.drawLine(10, 3, 10, 8, stroke);               // rings
+                    c.drawLine(22, 3, 22, 8, stroke);
+                    float[] xs = {10, 16, 22};
+                    float[] ys = {17, 21.5f, 26};
+                    for (int yi = 0; yi < ys.length; yi++) {        // 3x3 dots
+                        for (int xi = 0; xi < xs.length; xi++) {
+                            boolean today = (xi == 1 && yi == 1);
+                            c.drawCircle(xs[xi], ys[yi], 1.5f,
+                                    today ? red : fill);
+                        }
+                    }
+                    break;
+                }
+                default:
+                    return null;
             }
             return b;
         } catch (Exception e) {
