@@ -41,7 +41,7 @@ import java.util.List;
  */
 public class LauncherActivity extends Activity {
 
-    private enum Mode {IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS, LOCAL}
+    private enum Mode {IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS, LOCAL, INTRO}
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private IdleView idleView;
@@ -50,6 +50,8 @@ public class LauncherActivity extends Activity {
     private T9SearchView t9View;
     private NotificationCenterView notifCenter;
     private SettingsView settingsView;
+    private IntroView introView;
+    private Mode introReturn = Mode.IDLE;   // where to go when the tour ends
     private CalculatorView calculatorView;
     private NotesView notesView;
     private SnakeView snakeView;
@@ -140,6 +142,7 @@ public class LauncherActivity extends Activity {
         t9View = findViewById(R.id.t9View);
         notifCenter = findViewById(R.id.notifCenter);
         settingsView = findViewById(R.id.settingsView);
+        introView = findViewById(R.id.introView);
         calculatorView = findViewById(R.id.calculatorView);
         notesView = findViewById(R.id.notesView);
         snakeView = findViewById(R.id.snakeView);
@@ -154,6 +157,7 @@ public class LauncherActivity extends Activity {
         t9View.setVisibility(View.GONE);
         notifCenter.setVisibility(View.GONE);
         settingsView.setVisibility(View.GONE);
+        introView.setVisibility(View.GONE);
         calculatorView.setVisibility(View.GONE);
         notesView.setVisibility(View.GONE);
         snakeView.setVisibility(View.GONE);
@@ -265,6 +269,34 @@ public class LauncherActivity extends Activity {
                 closeSettings();
             }
         });
+        introView.setCallbacks(new IntroView.Callbacks() {
+            @Override
+            public void onFinish() {
+                closeIntro();
+            }
+
+            @Override
+            public String permissionStatus(int row) {
+                if (row == 0) return notifAccessGranted() ? "On" : "Off";
+                return SettingsStore.screenTime(LauncherActivity.this)
+                        ? (usageAccessGranted() ? "On" : "Pending") : "Off";
+            }
+
+            @Override
+            public void onPermission(int row) {
+                if (row == 0) {
+                    if (notifAccessGranted()) {
+                        Toast.makeText(LauncherActivity.this, "Notifications: On",
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        startActivity(new Intent(
+                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    }
+                } else {
+                    toggleScreenTime();
+                }
+            }
+        });
 
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         registerReceiver(notifReceiver, new IntentFilter(NotificationListener.ACTION_POSTED));
@@ -287,6 +319,17 @@ public class LauncherActivity extends Activity {
         menuView.setListMode(SettingsStore.listView(this));
         loadApps();
         findIconPacks();
+        if (!SettingsStore.introSeen(this)) {
+            SettingsStore.setIntroSeen(this, true);   // show it once
+            openIntro(Mode.IDLE);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // back from a system settings screen opened by the intro
+        if (mode == Mode.INTRO) introView.refresh();
     }
 
     @Override
@@ -332,6 +375,7 @@ public class LauncherActivity extends Activity {
         t9View.close();
         notifCenter.close();
         settingsView.close();
+        introView.close();
         showIdle();
     }
 
@@ -570,6 +614,18 @@ public class LauncherActivity extends Activity {
         mode = Mode.MENU;
     }
 
+    /** Opens the paged tour; {@code back} is the mode to return to afterwards. */
+    private void openIntro(Mode back) {
+        introReturn = back;
+        mode = Mode.INTRO;
+        introView.open();
+    }
+
+    private void closeIntro() {
+        introView.close();
+        mode = introReturn;
+    }
+
     private List<String[]> buildSettingsItems() {
         List<String[]> items = new ArrayList<>();
         items.add(new String[]{"Icon style",
@@ -603,6 +659,7 @@ public class LauncherActivity extends Activity {
                 String.valueOf(SettingsStore.getHidden(this).size())});
         items.add(new String[]{"T9 search", ""});
         items.add(new String[]{"Reset settings", ""});
+        items.add(new String[]{"Intro", ""});
         items.add(new String[]{"About", "v0.2"});
         return items;
     }
@@ -654,6 +711,10 @@ public class LauncherActivity extends Activity {
             case 10:
                 resetSettings();
                 break;
+            case 11: // replay the first-run tour
+                closeSettings();
+                openIntro(Mode.MENU);
+                return;
             default:
                 break;
         }
@@ -1282,6 +1343,12 @@ public class LauncherActivity extends Activity {
             case SETTINGS: {
                 if (centerRepeat) return true;
                 boolean handled = settingsView.onKey(keyCode);
+                if (handled && center) suppressCenterUp = true;
+                return handled;
+            }
+            case INTRO: {
+                if (centerRepeat) return true;
+                boolean handled = introView.onKey(keyCode);
                 if (handled && center) suppressCenterUp = true;
                 return handled;
             }

@@ -25,6 +25,7 @@ public final class SettingsStore {
     private static final String KEY_TYPING_LANG = "typing_language";
     private static final String KEY_MUSIC_SORT = "music_sort";
     private static final String KEY_ADDED_SOURCES = "music_added_sources";
+    private static final String KEY_INTRO_SEEN = "intro_seen";
 
     private SettingsStore() {
     }
@@ -68,6 +69,15 @@ public final class SettingsStore {
 
     public static void setIconPack(Context c, String pkg) {
         prefs(c).edit().putString(KEY_ICON_PACK, pkg).apply();
+    }
+
+    /** true once the first-run intro has been shown. */
+    public static boolean introSeen(Context c) {
+        return prefs(c).getBoolean(KEY_INTRO_SEEN, false);
+    }
+
+    public static void setIntroSeen(Context c, boolean seen) {
+        prefs(c).edit().putBoolean(KEY_INTRO_SEEN, seen).apply();
     }
 
     /** Wipes every saved launcher setting (order, pack, wallpaper, style). */

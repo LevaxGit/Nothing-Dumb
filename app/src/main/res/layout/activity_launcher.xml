@@ -89,6 +89,13 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <!-- First-run tour; covers every screen except the context menu. -->
+    <com.nothing.dumb.launcher.IntroView
+        android:id="@+id/introView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- Must stay LAST: in a FrameLayout, later children draw on top.
          The context menu overlays every screen, including the settings
          page (hidden-apps picker opens while settings is visible). -->
