@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// ---- Load release signing secrets (kept OUT of git) ----
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace 'com.nothing.dumb.launcher'
     compileSdk 34
@@ -16,6 +23,18 @@ android {
         versionName "0.2"
     }
 
+    // ---- Release signing key ----
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Debug installs side by side with a release build.
@@ -23,12 +42,19 @@ android {
         }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.release
         }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Add this block to ignore Google Play Store rules for personal builds
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+        checkReleaseBuilds false
     }
 }
 
