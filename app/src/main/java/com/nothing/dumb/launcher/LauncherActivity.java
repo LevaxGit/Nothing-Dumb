@@ -22,6 +22,7 @@ import android.telephony.SignalStrength;
 import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -79,6 +80,7 @@ public class LauncherActivity extends Activity {
     private int contextKind = 0;
     private AppInfo speedDigitApp;
     private List<String> hiddenList = new ArrayList<>();
+    private List<AppInfo> shortcutPickerApps = new ArrayList<>();
     private String hiddenActionPkg;
 
     // center-key long-press tracking (no ACTION_LONG_PRESS on this kernel mapping,
@@ -322,6 +324,30 @@ public class LauncherActivity extends Activity {
         if (!SettingsStore.introSeen(this)) {
             SettingsStore.setIntroSeen(this, true);   // show it once
             openIntro(Mode.IDLE);
+        }
+        // Force full-screen mode on launch
+        hideSystemBars();
+    }
+
+    /** Hides the status bar and navigation bar for a true full-screen launcher. */
+    private void hideSystemBars() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        );
+    }
+
+    /** Keeps the system bars hidden even after interacting with dialogs/notifications. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideSystemBars();
         }
     }
 
@@ -619,11 +645,20 @@ public class LauncherActivity extends Activity {
         introReturn = back;
         mode = Mode.INTRO;
         introView.open();
+        // Hide the grid and clock so the tour isn't covered up
+        idleView.setVisibility(View.GONE);
+        menuView.setVisibility(View.GONE);
     }
 
     private void closeIntro() {
         introView.close();
         mode = introReturn;
+        // settingsView was never hidden by openIntro, so it's already visible
+        if (mode == Mode.MENU) {
+            menuView.setVisibility(View.VISIBLE);
+        } else if (mode != Mode.SETTINGS) {
+            showIdle();
+        }
     }
 
     private List<String[]> buildSettingsItems() {
@@ -658,6 +693,9 @@ public class LauncherActivity extends Activity {
         items.add(new String[]{"Hidden apps",
                 String.valueOf(SettingsStore.getHidden(this).size())});
         items.add(new String[]{"T9 search", ""});
+        items.add(new String[]{"Left shortcut", getAppLabel(SettingsStore.idleLeftPkg(this))});
+        items.add(new String[]{"Right shortcut", getAppLabel(SettingsStore.idleRightPkg(this))});
+        items.add(new String[]{"Refresh apps", ""});
         items.add(new String[]{"Reset settings", ""});
         items.add(new String[]{"Intro", ""});
         items.add(new String[]{"About", "v0.2"});
@@ -672,25 +710,25 @@ public class LauncherActivity extends Activity {
 
     private void handleSettingsSelect(int index) {
         switch (index) {
-            case 0:
+            case 0: // Icon style
                 setMonochromeIcons(!SettingsStore.monochromeIcons(this));
                 break;
-            case 1:
+            case 1: // Icon pack
                 cycleIconPack();
                 break;
-            case 2:
+            case 2: // Wallpaper
                 cycleWallpaper();
                 break;
-            case 3: // grid style: grid <-> list
+            case 3: // Grid style
                 cycleGridStyle();
                 break;
-            case 4: // screen time counter
+            case 4: // Screen time
                 toggleScreenTime();
                 break;
-            case 5: // notes typing language: English <-> Russian
+            case 5: // Typing language
                 cycleTypingLanguage();
                 break;
-            case 6: // notifications: open the system grant screen if needed
+            case 6: // Notifications
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -698,20 +736,26 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 7: // dumb mode
+            case 7: // Dumb mode
                 toggleDumbMode();
                 break;
-            case 8: // hidden apps: unhide picker
+            case 8: // Hidden apps
                 openHiddenContext();
                 break;
             case 9: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 10:
+            case 10: // Left shortcut
+                openIdleShortcutPicker(0);
+                return;
+            case 11: // Right shortcut
+                openIdleShortcutPicker(1);
+                return;
+            case 12: // Reset settings
                 resetSettings();
                 break;
-            case 11: // replay the first-run tour
+            case 13: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
@@ -1078,6 +1122,37 @@ public class LauncherActivity extends Activity {
         }
     };
 
+    private String getAppLabel(String pkg) {
+        if (pkg == null) return "None";
+        for (AppInfo a : loadedApps) if (a.packageName.equals(pkg)) return a.label;
+        for (AppInfo a : systemTiles) if (a.packageName.equals(pkg)) return a.label;
+        return "Unknown";
+    }
+
+    private void openIdleShortcutPicker(int which) {
+        shortcutPickerApps = new ArrayList<>(loadedApps);
+        shortcutPickerApps.addAll(systemTiles);
+        List<String> labels = new ArrayList<>();
+        for (AppInfo a : shortcutPickerApps) labels.add(a.label);
+        prevMode = Mode.SETTINGS;
+        mode = Mode.CONTEXT;
+        contextKind = 4 + which; // 4 = left, 5 = right
+        contextView.open(labels);
+    }
+
+    private void launchIdleShortcut(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        if (LocalApps.isLocal(pkg)) {
+            openLocalApp(pkg);
+        } else {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(i);
+            }
+        }
+    }
+
     private void toggleScreenTime() {
         boolean on = !SettingsStore.screenTime(this);
         if (on && !usageAccessGranted()) {
@@ -1157,21 +1232,12 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void openMenuContext() {
+    /** Global launcher settings (Left Softkey). */
+    private void openGlobalContext() {
         prevMode = mode;
         mode = Mode.CONTEXT;
         contextKind = 0;
         List<String> items = new ArrayList<>();
-        AppInfo f = menuView.focusedApp();
-        // per-app actions don't apply to the "Other Apps" folder tile
-        boolean perApp = f != null
-                && !LocalApps.OTHER.equals(f.packageName);
-        if (perApp) {
-            items.add(favSet.contains(f.packageName) ? "\u2606 Unfavorite" : "\u2605 Favorite");
-            items.add("Speed dial\u2026");
-            items.add("App info");
-            items.add("Hide app");
-        }
         items.add("Reorder");
         items.add("Dumb mode: " + (SettingsStore.dumbMode(this) ? "On" : "Off"));
         items.add(SettingsStore.monochromeIcons(this)
@@ -1180,6 +1246,26 @@ public class LauncherActivity extends Activity {
         items.add(wallpaperLabel());
         items.add("T9 search");
         items.add("Settings");
+        contextView.open(items);
+    }
+
+    /** Per-app actions (Long-press Center). */
+    private void openAppContext() {
+        AppInfo f = menuView.focusedApp();
+        // Don't open the app context menu for the "Other Apps" folder tile
+        if (f == null || LocalApps.OTHER.equals(f.packageName)) {
+            Toast.makeText(this, "Select an app first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        prevMode = mode;
+        mode = Mode.CONTEXT;
+        contextKind = 0;
+        List<String> items = new ArrayList<>();
+        items.add(favSet.contains(f.packageName) ? "\u2606 Unfavorite" : "\u2605 Favorite");
+        items.add("Speed dial\u2026");
+        items.add("App info");
+        items.add("Hide app");
+        items.add("Uninstall");
         contextView.open(items);
     }
 
@@ -1242,6 +1328,22 @@ public class LauncherActivity extends Activity {
             }
             return;
         }
+        if (contextKind == 4) {
+            AppInfo app = shortcutPickerApps.get(index);
+            SettingsStore.setIdleLeftPkg(this, app.packageName);
+            contextKind = 0;
+            mode = Mode.SETTINGS;
+            settingsView.refresh(buildSettingsItems());
+            return;
+        }
+        if (contextKind == 5) {
+            AppInfo app = shortcutPickerApps.get(index);
+            SettingsStore.setIdleRightPkg(this, app.packageName);
+            contextKind = 0;
+            mode = Mode.SETTINGS;
+            settingsView.refresh(buildSettingsItems());
+            return;
+        }
         if (contextKind == 3) {
             // hidden-app action menu: 0 = open, 1 = unhide
             contextKind = 0;
@@ -1288,6 +1390,15 @@ public class LauncherActivity extends Activity {
                 break;
             case "Hide app":
                 toggleHidden(focused);
+                break;
+            case "Uninstall":
+                try {
+                    Intent intent = new Intent(Intent.ACTION_DELETE);
+                    intent.setData(Uri.fromParts("package", focused.packageName, null));
+                    startActivity(intent);
+                } catch (Exception e) {
+                    Toast.makeText(this, "Cannot uninstall", Toast.LENGTH_SHORT).show();
+                }
                 break;
             case "T9 search":
                 openT9();
@@ -1412,13 +1523,17 @@ public class LauncherActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 showMenu();
                 return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                launchIdleShortcut(SettingsStore.idleLeftPkg(this));
+                return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                launchIdleShortcut(SettingsStore.idleRightPkg(this));
+                return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                // short press = open grid, hold = toggle dumb mode.
-                // Both handled on key-up; here we only track holds.
                 if (event.getRepeatCount() == 0) {
                     centerLong = false;
-                    suppressCenterUp = false; // our key-up will handle it
+                    suppressCenterUp = false;
                 } else {
                     centerLong = true;
                 }
@@ -1430,10 +1545,8 @@ public class LauncherActivity extends Activity {
                 startActivity(new Intent(Intent.ACTION_DIAL));
                 return true;
             case KeyEvent.KEYCODE_BACK:
-                // already home: stay here
                 return true;
         }
-        // speed dial: digits 2-9 launch assigned apps
         if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9
                 && event.getRepeatCount() == 0) {
             speedDialLaunch(keyCode - KeyEvent.KEYCODE_0);
@@ -1461,7 +1574,7 @@ public class LauncherActivity extends Activity {
                 if (menuView.isReorder()) {
                     menuView.launch(); // pick/drop, long-press means nothing here
                 } else if (centerLong) {
-                    showAppDetails(menuView.focusedApp());
+                    openAppContext(); // Long-press Center -> Open App Context Menu
                 } else {
                     menuView.launch();
                 }
@@ -1493,7 +1606,7 @@ public class LauncherActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                // short press = launch, hold = app info (both on key-up)
+                // short press = launch, hold = app context (both on key-up)
                 if (event.getRepeatCount() == 0) {
                     centerLong = false;
                     suppressCenterUp = false; // our key-up will handle it
@@ -1502,7 +1615,7 @@ public class LauncherActivity extends Activity {
                 }
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                openMenuContext();
+                openGlobalContext();
                 return true;
             case KeyEvent.KEYCODE_BACK:
                 if (menuView.isReorder()) {

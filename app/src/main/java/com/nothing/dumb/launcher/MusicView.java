@@ -73,7 +73,13 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     private static class Track {
         String title, artist, path;
         long duration; // ms, -1 unknown
+        long dateAdded;
+        long dateModified;
     }
+
+    private static final String[] SORT_LABELS = {
+        "TITLE", "ARTIST", "LENGTH", "DATE ADDED", "MODIFIED"
+    };
 
     private List<Track> tracks = new ArrayList<>();
     private int sel = 0, scroll = 0;
@@ -205,10 +211,12 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                                     MediaStore.Audio.Media.TITLE,
                                     MediaStore.Audio.Media.ARTIST,
                                     MediaStore.Audio.Media.DURATION,
-                                    MediaStore.Audio.Media.DATA},
+                                    MediaStore.Audio.Media.DATA,
+                                    MediaStore.Audio.Media.DATE_ADDED,
+                                    MediaStore.Audio.Media.DATE_MODIFIED},
                             null,
                             null,
-                            MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC");
+                            MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC ");
                     if (cur != null) {
                         while (cur.moveToNext()) {
                             Track t = new Track();
@@ -216,11 +224,13 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                             t.artist = cur.getString(1);
                             t.duration = cur.getLong(2);
                             t.path = cur.getString(3);
+                            t.dateAdded = cur.getLong(4);
+                            t.dateModified = cur.getLong(5);
                             if (t.title == null || t.title.isEmpty()) {
-                                t.title = "Unknown";
+                                t.title = "Unknown ";
                             }
                             if (t.artist == null || t.artist.isEmpty()) {
-                                t.artist = "Unknown artist";
+                                t.artist = "Unknown artist ";
                             }
                             list.add(t);
                         }
@@ -570,14 +580,21 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
 
     private void nextTrack() {
         if (tracks.isEmpty()) return;
-        playTrack(idx < 0 ? sel : (idx + 1) % tracks.size());
+        if (shuffle) {
+            playTrack(randomIndex());
+        } else {
+            playTrack(idx < 0 ? sel : (idx + 1) % tracks.size());
+        }
     }
 
     private void prevTrack() {
         if (tracks.isEmpty()) return;
-        playTrack(idx < 0 ? sel : (idx - 1 + tracks.size()) % tracks.size());
+        if (shuffle) {
+            playTrack(randomIndex());
+        } else {
+            playTrack(idx < 0 ? sel : (idx - 1 + tracks.size()) % tracks.size());
+        }
     }
-
     private void seek(int deltaMs) {
         if (player != null && prepared) {
             int pos = player.getCurrentPosition() + deltaMs;
@@ -636,6 +653,12 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                     } else if (sortMode == 2) {
                         long d = a.duration - b.duration;
                         if (d != 0) return d < 0 ? -1 : 1;
+                    } else if (sortMode == 3) {
+                        long d = a.dateAdded - b.dateAdded;
+                        if (d != 0) return d < 0 ? -1 : 1;
+                    } else if (sortMode == 4) {
+                        long d = a.dateModified - b.dateModified;
+                        if (d != 0) return d < 0 ? -1 : 1;
                     }
                     return a.title.compareToIgnoreCase(b.title);
                 }
@@ -655,13 +678,11 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
     }
 
     private void cycleSort() {
-        sortMode = (sortMode + 1) % 3;
+        sortMode = (sortMode + 1) % SORT_LABELS.length;
         SettingsStore.setMusicSort(getContext(), sortMode);
         applySort(true);
         Toast.makeText(getContext(),
-                (sortMode == 1) ? "SORT: ARTIST"
-                        : (sortMode == 2) ? "SORT: LENGTH" : "SORT: TITLE",
-                Toast.LENGTH_SHORT).show();
+                "SORT: " + SORT_LABELS[sortMode], Toast.LENGTH_SHORT).show();
         invalidate();
     }
 
@@ -678,8 +699,7 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         List<String> items = new ArrayList<>();
         items.add("Repeat: " + (repeat == 0 ? "OFF" : repeat == 1 ? "ALL" : "ONE"));
         items.add("Shuffle: " + (shuffle ? "ON" : "OFF"));
-        items.add("Sort: " + (sortMode == 1 ? "ARTIST"
-                : sortMode == 2 ? "LENGTH" : "TITLE"));
+        items.add("Sort: " + SORT_LABELS[sortMode]);
         items.add("Refresh library");
         if (hasPermission()) items.add("Add source");
         if (!SettingsStore.addedSources(getContext()).isEmpty()) {
@@ -689,7 +709,6 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
         menu.open(items);
         invalidate();
     }
-
     private void handleMenu(int index, String item) {
         if (item.startsWith("Repeat:")) {
             cycleRepeat();

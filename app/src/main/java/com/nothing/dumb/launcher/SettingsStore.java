@@ -217,4 +217,20 @@ public final class SettingsStore {
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
+    
+    private static final String KEY_IDLE_LEFT = "idle_left_pkg";
+    private static final String KEY_IDLE_RIGHT = "idle_right_pkg";
+
+    public static String idleLeftPkg(Context c) {
+        return prefs(c).getString(KEY_IDLE_LEFT, LocalApps.MUSIC);
+    }
+    public static void setIdleLeftPkg(Context c, String pkg) {
+        prefs(c).edit().putString(KEY_IDLE_LEFT, pkg).apply();
+    }
+    public static String idleRightPkg(Context c) {
+        return prefs(c).getString(KEY_IDLE_RIGHT, LocalApps.CALCULATOR);
+    }
+    public static void setIdleRightPkg(Context c, String pkg) {
+        prefs(c).edit().putString(KEY_IDLE_RIGHT, pkg).apply();
+    }
 }

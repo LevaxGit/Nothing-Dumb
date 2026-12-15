@@ -11,19 +11,11 @@ import android.view.View;
  * First-run introduction: a short paged tour of the keys, the home screen
  * and the app menu, plus the two optional permissions. Shown once on the
  * first launch and replayable from Settings > Intro.
- *
- * Keys: LEFT / RIGHT change page, OK = next (or select on the permissions
- * page), BACK = previous page (closes on the first page), MENU = skip.
  */
 public class IntroView extends View {
-
     public interface Callbacks {
         void onFinish();
-
-        /** Status text ("On", "Off", "Pending") of permission row 0 or 1. */
         String permissionStatus(int row);
-
-        /** The user pressed OK on permission row 0 (notifications) or 1 (screen time). */
         void onPermission(int row);
     }
 
@@ -39,27 +31,30 @@ public class IntroView extends View {
             "ALLOW ACCESS", "ALL SET"};
 
     private static final String[][] KEYS_PAGE = {
-            {"D-pad", "Move around"},
-            {"OK", "Select / open"},
-            {"Left key", "Menu / options"},
-            {"Right key", "Back"},
-            {"0 - 9", "Shortcuts"},
+            {"D-pad ", "Move around "},
+            {"OK ", "Select / open "},
+            {"Left key ", "Menu / options "},
+            {"Right key ", "Back "},
+            {"0 - 9 ", "Shortcuts "},
     };
+
     private static final String[][] HOME_PAGE = {
-            {"Up / left key", "Notifications"},
-            {"Down / OK", "Open the apps"},
-            {"Hold OK", "Dumb mode"},
-            {"2 - 9", "Speed dial"},
-            {"Call key", "Dialer"},
+            {"Up / left key ", "Notifications "},
+            {"Down / OK ", "Open the apps "},
+            {"Hold OK ", "Dumb mode "},
+            {"2 - 9 ", "Speed dial "},
+            {"Call key ", "Dialer "},
     };
+
     private static final String[][] MENU_PAGE = {
-            {"0 - 9", "Search apps"},
-            {"Left key", "App options"},
-            {"OK", "Open app"},
-            {"Hold OK", "App info"},
-            {"Right key", "Back"},
+            {"0 - 9 ", "Search apps "},
+            {"Left key ", "App options "},
+            {"OK ", "Open app "},
+            {"Hold OK ", "App info "},
+            {"Right key ", "Back "},
     };
-    private static final String[] PERM_LABELS = {"Notifications", "Screen time"};
+
+    private static final String[] PERM_LABELS = {"Notifications ", "Screen time "};
 
     private Callbacks callbacks;
     private int page = 0;
@@ -88,7 +83,6 @@ public class IntroView extends View {
         setVisibility(GONE);
     }
 
-    /** Re-draw, e.g. after coming back from a system settings screen. */
     public void refresh() {
         invalidate();
     }
@@ -113,7 +107,6 @@ public class IntroView extends View {
         }
     }
 
-    /** Returns true if the key was consumed. */
     public boolean onKey(int keyCode) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_RIGHT:
@@ -147,16 +140,13 @@ public class IntroView extends View {
                 if (page == 0) finish();
                 else prev();
                 return true;
-            case KeyEvent.KEYCODE_MENU:   // left softkey = SKIP
+            case KeyEvent.KEYCODE_MENU:
                 finish();
                 return true;
         }
         return false;
     }
 
-    // ------------------------------------------------------------ drawing
-
-    /** Draws wrapped body text; returns the y for whatever comes next. */
     private float para(Canvas c, String text, float y, int color) {
         Paint p = Ui.text(12, color, null);
         p.setTextAlign(Paint.Align.LEFT);
@@ -179,7 +169,6 @@ public class IntroView extends View {
         return y + 6;
     }
 
-    /** Two-column key list ("Hold OK" ... "Dumb mode"); returns next y. */
     private float keyRows(Canvas c, String[][] rows, float y) {
         int W = getWidth();
         Paint kp = Ui.text(12, Ui.FG, null);
@@ -223,13 +212,11 @@ public class IntroView extends View {
         int H = getHeight();
         c.drawBitmap(Ui.background(W, H), 0, 0, null);
 
-        // ---- title
         Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
         th.setTextAlign(Paint.Align.CENTER);
         c.drawText(TITLES[page], W / 2f, 20, th);
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
 
-        // ---- page dots
         Paint on = Ui.fill(Ui.RED);
         Paint off = Ui.fill(0xFF555555);
         for (int i = 0; i < PAGES; i++) {
@@ -237,7 +224,6 @@ public class IntroView extends View {
             c.drawCircle(cx, 40, 2.4f, (i == page) ? on : off);
         }
 
-        // ---- body
         float y = 66;
         switch (page) {
             case 0:
@@ -246,8 +232,7 @@ public class IntroView extends View {
                 break;
             case 1:
                 y = keyRows(c, KEYS_PAGE, y - 6);
-                para(c, "The left and right keys are the two soft keys under the screen.",
-                        y + 14, Ui.DIM);
+                para(c, "The left and right keys are the two soft keys under the screen.", y + 14, Ui.DIM);
                 break;
             case 2:
                 y = keyRows(c, HOME_PAGE, y - 6);
@@ -255,29 +240,25 @@ public class IntroView extends View {
                 break;
             case 3:
                 y = keyRows(c, MENU_PAGE, y - 6);
-                para(c, "In app options you can star apps, set speed dial, hide or reorder them.",
-                        y + 14, Ui.DIM);
+                para(c, "In app options you can star apps, set speed dial, hide or reorder them.", y + 14, Ui.DIM);
                 break;
             case PAGE_PERMS:
-                y = para(c, "Let the launcher show your notifications and screen time.",
-                        y, Ui.FG);
+                y = para(c, "Let the launcher show your notifications and screen time.", y, Ui.FG);
                 y = permRows(c, y);
                 para(c, "Optional. You can change this later in Settings.", y + 14, Ui.DIM);
                 break;
             default:
                 y = para(c, "That's it.", y, Ui.FG);
-                y = para(c, "You can replay this tour any time from Settings > Intro.",
-                        y, Ui.DIM);
+                y = para(c, "You can replay this tour any time from Settings > Intro.", y, Ui.DIM);
                 para(c, "Press OK to start using the launcher.", y, Ui.FG);
                 break;
         }
 
-        // ---- hint + softkey bar
         Paint hint = Ui.text(9, Ui.DIM, null);
         hint.setTextAlign(Paint.Align.CENTER);
         c.drawText("left / right = change page", W / 2f, H - BAR_H - 8, hint);
-
         Ui.dottedLine(c, 6, H - BAR_H, W - 6, H - BAR_H, Ui.DIM);
+
         Paint sk = Ui.text(10, Ui.FG, Ui.NDOT);
         sk.setTextAlign(Paint.Align.LEFT);
         c.drawText("SKIP", 8, H - 9, sk);

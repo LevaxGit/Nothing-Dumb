@@ -404,9 +404,23 @@ public class MenuView extends View {
                 Ui.dottedLine(c, 6, y, W - 6, y, Ui.DIM);
             }
 
+            boolean mono = SettingsStore.monochromeIcons(getContext());
             if (a.monoIcon != null) {
+                if (mono) {
+                    // Monochrome mode: apply black/white color filter
+                    iconPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                            focused ? Ui.BG : Ui.FG, android.graphics.PorterDuff.Mode.SRC_IN));
+                } else {
+                    // Original mode: no color filter, draw full color
+                    iconPaint.setColorFilter(null);
+                    // Draw squircle (rounded square) background
+                    Paint squircleBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    squircleBg.setColor(0xFF2A2A2A); // Dark gray background
+                    c.drawRoundRect(new RectF(6, y + 2, 34, y + 30), 8, 8, squircleBg);
+                }
                 c.drawBitmap(a.monoIcon, null,
                         new RectF(8, y + 4, 32, y + 28), iconPaint);
+                iconPaint.setColorFilter(null);
             }
             Paint lp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
             lp.setTextAlign(Paint.Align.LEFT);
