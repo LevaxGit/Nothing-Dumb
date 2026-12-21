@@ -253,9 +253,18 @@ public class MusicView extends View implements LocalApps.Local, LocalApps.LocalE
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        // Remember the playing/selected tracks in the OLD list
+                        // before swapping in the fresh (title-ordered) scan:
+                        // sorting the new list may move them to other indices.
+                        String keepCurrent = (idx >= 0 && idx < tracks.size())
+                                ? tracks.get(idx).path : null;
+                        String keepSelected = (sel >= 0 && sel < tracks.size())
+                                ? tracks.get(sel).path : null;
                         tracks = list;
                         sortMode = SettingsStore.musicSort(getContext());
                         applySort(sortMode != 0); // db returns title order
+                        if (keepCurrent != null) idx = indexOfPath(keepCurrent);
+                        if (keepSelected != null) sel = indexOfPath(keepSelected);
                         sel = Math.max(0, Math.min(sel, Math.max(0, tracks.size() - 1)));
                         showNow = (idx >= 0);
                         scroll = 0;
