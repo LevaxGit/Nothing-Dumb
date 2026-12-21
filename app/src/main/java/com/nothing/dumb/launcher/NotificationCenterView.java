@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -279,6 +280,78 @@ public class NotificationCenterView extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
+    private void drawWifiGlyph(Canvas c, float cx, float cy, Paint p) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.2f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        float baseY = cy + 7f;
+        c.drawArc(new RectF(cx - 6, baseY - 6, cx + 6, baseY + 6),
+                225, 90, false, p);
+        c.drawArc(new RectF(cx - 11, baseY - 11, cx + 11, baseY + 11),
+                225, 90, false, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(cx, baseY + 1.5f, 1.8f, p);
+    }
+
+    private void drawBluetoothGlyph(Canvas c, float cx, float cy, Paint p) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.2f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        Path rune = new Path();
+        rune.moveTo(cx - 4.5f, cy - 4.5f);
+        rune.lineTo(cx + 4.5f, cy + 4.5f);
+        rune.lineTo(cx, cy + 9f);
+        rune.lineTo(cx, cy - 9f);
+        rune.lineTo(cx + 4.5f, cy - 4.5f);
+        rune.lineTo(cx - 4.5f, cy + 4.5f);
+        c.drawPath(rune, p);
+    }
+
+    private void drawSoundGlyph(Canvas c, float cx, float cy, Paint p) {
+        // speaker body
+        p.setStyle(Paint.Style.FILL);
+        c.drawRect(cx - 9.5f, cy - 3.5f, cx - 4.5f, cy + 3.5f, p);
+        Path cone = new Path();
+        cone.moveTo(cx - 5.5f, cy - 3.5f);
+        cone.lineTo(cx + 1f, cy - 8.5f);
+        cone.lineTo(cx + 1f, cy + 8.5f);
+        cone.lineTo(cx - 5.5f, cy + 3.5f);
+        cone.close();
+        c.drawPath(cone, p);
+        // sound waves
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.2f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawArc(new RectF(cx + 1f - 5.5f, cy - 5.5f, cx + 1f + 5.5f, cy + 5.5f),
+                -45, 90, false, p);
+        c.drawArc(new RectF(cx + 1f - 10f, cy - 10f, cx + 1f + 10f, cy + 10f),
+                -45, 90, false, p);
+    }
+
+    private void drawTorchGlyph(Canvas c, float cx, float cy, Paint p) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.2f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        // beam rays
+        c.drawLine(cx, cy - 15f, cx, cy - 12f, p);
+        c.drawLine(cx - 5.5f, cy - 14f, cx - 4f, cy - 11.5f, p);
+        c.drawLine(cx + 5.5f, cy - 14f, cx + 4f, cy - 11.5f, p);
+        // head
+        Path head = new Path();
+        head.moveTo(cx - 6f, cy - 9f);
+        head.lineTo(cx + 6f, cy - 9f);
+        head.lineTo(cx + 4f, cy - 3f);
+        head.lineTo(cx - 4f, cy - 3f);
+        head.close();
+        c.drawPath(head, p);
+        // handle
+        c.drawRoundRect(new RectF(cx - 2.8f, cy - 3f,
+                cx + 2.8f, cy + 11f), 1.2f, 1.2f, p);
+        c.drawLine(cx, cy + 2f, cx, cy + 6f, p);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         int W = getWidth();
@@ -308,14 +381,25 @@ public class NotificationCenterView extends View {
             }
 
             int glyphColor = on ? Ui.BG : Ui.FG;
-            if (i < 4) {
-                String letter = (i == 0) ? "W" : (i == 1) ? "B" : (i == 2) ? "S" : "T";
-                Paint gp = Ui.text(18, glyphColor, Ui.NDOT);
-                gp.setTextAlign(Paint.Align.CENTER);
-                c.drawText(letter, x0 + TILE_W / 2f, y0 + 27, gp);
-            } else {
-                Paint gp = Ui.fill(glyphColor);
-                drawGear(c, x0 + TILE_W / 2f, y0 + TILE_H / 2f, gp);
+            Paint gp = Ui.fill(glyphColor);
+            float gcx = x0 + TILE_W / 2f;
+            float gcy = y0 + TILE_H / 2f;
+            switch (i) {
+                case 0:
+                    drawWifiGlyph(c, gcx, gcy, gp);
+                    break;
+                case 1:
+                    drawBluetoothGlyph(c, gcx, gcy, gp);
+                    break;
+                case 2:
+                    drawSoundGlyph(c, gcx, gcy, gp);
+                    break;
+                case 3:
+                    drawTorchGlyph(c, gcx, gcy, gp);
+                    break;
+                default:
+                    drawGear(c, gcx, gcy, gp);
+                    break;
             }
         }
 

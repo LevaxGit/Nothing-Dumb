@@ -43,12 +43,12 @@
 ## Notification / action center and quick settings
 
 ### What it can do
-- **Quick Tiles Row:** 5 toggleable quick settings tiles:
-  - **Wi-Fi (`W`):** Toggles Wi-Fi state ON/OFF.
-  - **Bluetooth (`B`):** Toggles Bluetooth state ON/OFF.
-  - **Sound (`S`):** Toggles ringer mode between Normal and Vibrate.
-  - **Torch (`T`):** Toggles camera LED flashlight ON/OFF.
-  - **Settings Gear:** Shortcut to open launcher Settings.
+- **Quick Tiles Row:** 5 toggleable quick settings tiles with drawn monochrome icons:
+  - **Wi-Fi (signal waves icon):** Toggles Wi-Fi state ON/OFF.
+  - **Bluetooth (rune icon):** Toggles Bluetooth state ON/OFF.
+  - **Sound (speaker icon):** Toggles ringer mode between Normal and Vibrate.
+  - **Torch (flashlight icon):** Toggles camera LED flashlight ON/OFF.
+  - **Settings (gear icon):** Shortcut to open launcher Settings.
   - Tile Styling: Filled white square with black glyph when ON; dotted rectangle with white glyph when OFF; solid red border when focused.
 - **Clear All Notifications:** Dedicated "CLEAR ALL" action with notification count badge to wipe all current notifications from memory.
 - **Notification Cards List:** Displays up to 20 recent notification cards (newest first). Each card displays the notification title, source app label, time (HH:mm), and body text preview. Focused card highlights with dark gray background. Selecting a notification launches its app.
