@@ -752,13 +752,21 @@ public class LauncherActivity extends Activity {
             case 11: // Right shortcut
                 openIdleShortcutPicker(1);
                 return;
-            case 12: // Reset settings
+            case 12: // Refresh apps
+                loadApps();
+                findIconPacks();
+                Toast.makeText(this, "Apps refreshed", Toast.LENGTH_SHORT).show();
+                break;
+            case 13: // Reset settings
                 resetSettings();
                 break;
-            case 13: // Intro
+            case 14: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
+            case 15: // About
+                Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
+                break;
             default:
                 break;
         }
