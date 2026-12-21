@@ -21,6 +21,9 @@
     <!-- weather mini app: Open-Meteo forecast requests (last result cached) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- task reminders: re-arm pending reminders after a reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -62,6 +65,15 @@
         <receiver
             android:name=".ClockView$AlarmReceiver"
             android:exported="false" />
+
+        <!-- Tasks app reminders: fires a notification; also re-arms after boot. -->
+        <receiver
+            android:name=".TasksView$ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

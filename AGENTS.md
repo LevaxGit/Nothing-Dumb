@@ -28,10 +28,10 @@ Personal project by the owner, to be shared publicly on Reddit (r/dumbphones). T
 
 Classes (29): `LauncherActivity`, `IdleView` (home), `MenuView` (app menu, reorder, folders, "Other Apps" folder), `LocalMenu` + `LocalApps` (built-in apps menu), `T9` + `T9SearchView`, `ContextMenuView`, `SettingsView`, `SettingsStore`, `NotificationListener` (service), `NotifStore`, `NotificationCenterView`, `ContactsView`, `CallLogView`, `ClockView` (with alarm receiver), `CalculatorView`, `NotesView`, `TasksView`, `WeatherView`, `MusicView`, `PhotosView`, `VideoListView`, `SnakeView`, `AppRepository`, `AppInfo`, `IconPacks`, `IconUtil`, `Ui`.
 Built-in apps menu: Calculator, Notes, Tasks, Weather, Snake, Music, Contacts, Call log, Photos, Video, Clock, plus the "Other Apps" folder (everything else installed). Gallery and Calendar are not built-ins: when the firmware ships them they are only shortcuts to those external apps.
-Weather uses Open-Meteo (geocoding + forecast) over HTTPS with no API key; the chosen city and last forecast are cached in SharedPreferences (`nothing_weather`). Tasks and Notes persist in their own prefs files (`nothing_tasks`, `nothing_notes`).
+Weather uses Open-Meteo (geocoding + forecast) over HTTPS with no API key; the chosen city and last forecast are cached in SharedPreferences (`nothing_weather`). Tasks (including optional reminder timestamps) and Notes persist in their own prefs files (`nothing_tasks`, `nothing_notes`). Task reminders fire through `AlarmManager` + a system notification channel (`task_reminders`) and are re-armed on `BOOT_COMPLETED` or when Tasks opens.
 
-Manifest: HOME launcher activity, notification listener service, alarm receiver.
-Permissions: READ_CONTACTS, READ_CALL_LOG, READ_EXTERNAL_STORAGE, PACKAGE_USAGE_STATS, BLUETOOTH, BLUETOOTH_ADMIN, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, INTERNET, BIND_NOTIFICATION_LISTENER_SERVICE.
+Manifest: HOME launcher activity, notification listener service, alarm receiver, task reminder receiver.
+Permissions: READ_CONTACTS, READ_CALL_LOG, READ_EXTERNAL_STORAGE, PACKAGE_USAGE_STATS, BLUETOOTH, BLUETOOTH_ADMIN, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, INTERNET, RECEIVE_BOOT_COMPLETED, BIND_NOTIFICATION_LISTENER_SERVICE.
 
 ## Key map (read from build 0.2; verify against the current source before relying on it)
 Android key codes: 4 BACK, 5 CALL, 7-16 digits 0-9, 19 UP, 20 DOWN, 21 LEFT, 22 RIGHT, 23 DPAD_CENTER, 66 ENTER, 82 MENU.

@@ -25,7 +25,7 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 - **Icon styles** — built-in white monochrome rendering, or original colors
 - **Wallpapers** — Black / Gray / Dot grid
 - **Settings page** — everything configurable on-device with the keypad
-- **Mini apps** — Tasks checklist (offline, multi-tap keypad entry) and Weather (Open-Meteo forecast with manual city search, °C, cached offline)
+- **Mini apps** — Tasks checklist with timed reminder notifications (offline, multi-tap keypad entry) and Weather (Open-Meteo forecast with manual city search, °C, cached offline)
 
 ## Screens
 
@@ -77,6 +77,7 @@ Requires `adb` and a device with USB debugging enabled. First sync downloads Gra
 | `BLUETOOTH`, `BLUETOOTH_ADMIN` | Bluetooth quick tile |
 | Notification access *(user-granted in settings)* | notification banner + center |
 | `INTERNET` | Weather mini app forecasts from Open-Meteo (no API key; last forecast cached offline) |
+| `RECEIVE_BOOT_COMPLETED` | Re-arm pending task reminders after a reboot |
 
 The launcher collects nothing: no accounts, analytics, or tracking. Internet access is used only by the Weather mini app to request forecasts from Open-Meteo.
 

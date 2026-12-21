@@ -69,24 +69,29 @@
 - **Offline Task List:** Persistent checklist stored in its own prefs file (kept across "Reset settings").
 - **Done / Undone Checkboxes:** Each row shows a box with a red check when done and strikes through completed tasks; header shows done/total count.
 - **Add & Edit:** Notes-style multi-tap keypad entry with English/Russian character sets, punctuation, case toggle, cursor movement and multi-line wrapping.
-- **Options Menu:** New task, Edit task, Delete task, Clear done, Exit.
+- **Task Reminders:** Each task can have one reminder (`HHMM` for the next 24 hours, or `DDMMHHMM` for a date and time). The list shows the reminder time/date in red. At the set time, `AlarmManager` posts a system notification with the task text and adds a card to the launcher notification center/banner. Marking a task done or deleting it cancels its reminder; future reminders are re-armed after reboot.
+- **Options Menu:** New task, Edit task, Set reminder, Clear reminder, Delete task, Clear done, Exit.
 
 ### Keys used
 - `UP / DOWN`: Moves selection in the list (scrolls with focus).
 - `CENTER / OK / ENTER`:
   - List: tap toggles done/undone; hold deletes the selected task (opens the editor if the list is empty).
   - Editor: tap saves; hold inserts a newline.
+  - Reminder: saves the typed time (4 or 8 digits).
 - `MENU (Left Softkey)`:
   - List: opens Options menu.
   - Editor: backspace (hold repeats).
+  - Reminder: backspace.
 - `BACK (Right Softkey)`:
   - Editor: saves and returns to the list.
+  - Reminder: cancels without changing the reminder.
   - List: exits Tasks back to the previous screen.
 - `Digits 0–9` (editor): Multi-tap letters/digits (same mapping as Notes).
+- `Digits 0–9` (reminder): Type `HHMM` or `DDMMHHMM`.
 - `0` (editor): Space (tap again quickly for digit `0`).
 - `1`: Punctuation `.,!?`.
 - `#`: Switches typing language English/Russian.
-- `*`: Toggles lowercase/uppercase.
+- `*`: Toggles lowercase/uppercase in the editor; clears the typed reminder in the reminder screen.
 - `LEFT / RIGHT` (editor): Moves cursor.
 - `UP / DOWN` (editor): Jumps to start/end of text.
 
