@@ -2,9 +2,12 @@ package com.nothing.dumb.launcher;
 
 import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -268,6 +271,18 @@ public class NotificationCenterView extends View {
         return s + "…";
     }
 
+    private static void drawGlyph(Canvas c, String key, float cx, float cy,
+            int color) {
+        Bitmap b = GlyphIcons.get(key);
+        if (b == null) return;
+        float size = 30f;
+        RectF dst = new RectF(cx - size / 2f, cy - size / 2f,
+                cx + size / 2f, cy + size / 2f);
+        Paint p = Ui.fill(color);
+        p.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        c.drawBitmap(b, null, dst, p);
+    }
+
     private void drawGear(Canvas c, float cx, float cy, Paint p) {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2.5f);
@@ -384,22 +399,28 @@ public class NotificationCenterView extends View {
             Paint gp = Ui.fill(glyphColor);
             float gcx = x0 + TILE_W / 2f;
             float gcy = y0 + TILE_H / 2f;
-            switch (i) {
-                case 0:
-                    drawWifiGlyph(c, gcx, gcy, gp);
-                    break;
-                case 1:
-                    drawBluetoothGlyph(c, gcx, gcy, gp);
-                    break;
-                case 2:
-                    drawSoundGlyph(c, gcx, gcy, gp);
-                    break;
-                case 3:
-                    drawTorchGlyph(c, gcx, gcy, gp);
-                    break;
-                default:
-                    drawGear(c, gcx, gcy, gp);
-                    break;
+            String key = (i == 0) ? "wifi" : (i == 1) ? "bluetooth"
+                    : (i == 2) ? "sound" : (i == 3) ? "torch" : "settings";
+            if (GlyphIcons.get(key) != null) {
+                drawGlyph(c, key, gcx, gcy, glyphColor);
+            } else {
+                switch (i) {
+                    case 0:
+                        drawWifiGlyph(c, gcx, gcy, gp);
+                        break;
+                    case 1:
+                        drawBluetoothGlyph(c, gcx, gcy, gp);
+                        break;
+                    case 2:
+                        drawSoundGlyph(c, gcx, gcy, gp);
+                        break;
+                    case 3:
+                        drawTorchGlyph(c, gcx, gcy, gp);
+                        break;
+                    default:
+                        drawGear(c, gcx, gcy, gp);
+                        break;
+                }
             }
         }
 

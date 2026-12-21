@@ -103,7 +103,7 @@ final class GlyphIcons {
         return b;
     }
 
-    /** Built-in apps. Music, Snake, Video and Other Apps keep drawn icons. */
+    /** Built-in apps. Music keeps its drawn icon. */
     static Bitmap forLocal(String localId) {
         if (localId == null) return null;
         switch (localId) {
@@ -111,6 +111,14 @@ final class GlyphIcons {
                 return get("calculator");
             case LocalApps.NOTES:
                 return get("notes");
+            case LocalApps.TASKS:
+                return get("tasks");
+            case LocalApps.SNAKE:
+                return get("snake");
+            case LocalApps.VIDEO:
+                return get("video");
+            case LocalApps.OTHER:
+                return get("other_apps");
             case LocalApps.CONTACTS:
                 return get("contacts");
             case LocalApps.CALLLOG:

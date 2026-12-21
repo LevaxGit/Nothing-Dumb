@@ -43,7 +43,7 @@
 ## Notification / action center and quick settings
 
 ### What it can do
-- **Quick Tiles Row:** 5 toggleable quick settings tiles with drawn monochrome icons:
+- **Quick Tiles Row:** 5 toggleable quick settings tiles with monochrome glyph icons:
   - **Wi-Fi (signal waves icon):** Toggles Wi-Fi state ON/OFF.
   - **Bluetooth (rune icon):** Toggles Bluetooth state ON/OFF.
   - **Sound (speaker icon):** Toggles ringer mode between Normal and Vibrate.
