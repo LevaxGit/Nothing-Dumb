@@ -139,6 +139,27 @@ public final class IconUtil {
                     c.drawRect(9, 22, 13, 26, fill);
                     c.drawRect(19, 22, 23, 26, fill);
                     break;
+                case LocalApps.TASKS: {
+                    // checklist: three boxes + lines, first box checked red
+                    stroke.setStrokeWidth(1.8f);
+                    for (int i = 0; i < 3; i++) {
+                        int y = 4 + i * 9;
+                        c.drawRect(5, y, 12, y + 7, stroke);
+                        c.drawRect(16, y + 2.5f, 27, y + 4.5f, fill);
+                    }
+                    Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    red.setColor(Ui.RED);
+                    red.setStyle(Paint.Style.STROKE);
+                    red.setStrokeWidth(1.6f);
+                    red.setStrokeCap(Paint.Cap.ROUND);
+                    red.setStrokeJoin(Paint.Join.ROUND);
+                    android.graphics.Path check = new android.graphics.Path();
+                    check.moveTo(6.5f, 7.5f);
+                    check.lineTo(8.2f, 9.3f);
+                    check.lineTo(10.8f, 5.8f);
+                    c.drawPath(check, red);
+                    break;
+                }
                 case LocalApps.NOTES: {
                     c.drawRoundRect(6, 3, 26, 29, 3, 3, stroke);
                     Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);

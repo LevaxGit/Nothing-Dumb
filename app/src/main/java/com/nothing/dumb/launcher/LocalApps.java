@@ -14,6 +14,7 @@ public final class LocalApps {
 
     public static final String CALCULATOR = "local:calculator";
     public static final String NOTES = "local:notes";
+    public static final String TASKS = "local:tasks";
     public static final String SNAKE = "local:snake";
     public static final String MUSIC = "local:music";
     public static final String CONTACTS = "local:contacts";
@@ -31,6 +32,7 @@ public final class LocalApps {
     public static void addBuiltIns(List<AppInfo> apps) {
         apps.add(new AppInfo(CALCULATOR, "Calculator", null));
         apps.add(new AppInfo(NOTES, "Notes", null));
+        apps.add(new AppInfo(TASKS, "Tasks", null));
         apps.add(new AppInfo(SNAKE, "Snake", null));
         apps.add(new AppInfo(MUSIC, "Music player", null));
         apps.add(new AppInfo(CONTACTS, "Contacts", null));
@@ -46,7 +48,7 @@ public final class LocalApps {
     }
 
     private static final String[] PIN_ORDER = {
-            CALCULATOR, NOTES, SNAKE, MUSIC, CONTACTS, CALLLOG,
+            CALCULATOR, NOTES, TASKS, SNAKE, MUSIC, CONTACTS, CALLLOG,
             PHOTOS, VIDEO, CLOCK};
 
     /** Fixed pinned-grid position of a built-in (999 for unknown). */

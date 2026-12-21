@@ -22,7 +22,7 @@
 ## App menu
 
 ### What it can do
-- **App Displays:** Displays grid/list of pinned built-in apps (Calculator, Notes, Snake, Music, Contacts, Call Log, Photos, Video, Clock), resolved system/firmware shortcuts (Camera, Gallery, Video, Calendar), and the synthetic "Other Apps" folder tile for non-pinned installed apps.
+- **App Displays:** Displays grid/list of pinned built-in apps (Calculator, Notes, Tasks, Snake, Music, Contacts, Call Log, Photos, Video, Clock), resolved system/firmware shortcuts (Camera, Gallery, Video, Calendar), and the synthetic "Other Apps" folder tile for non-pinned installed apps.
 - **Layout Modes:** Switches between a 3x4 Grid view (with red dotted focus ring and dotted grid separators) and a vertical S30-style List view (with inverted high-contrast focus bar).
 - **Header & Page Indicators:** Shows dynamic top header displaying focused app title, folder title ("OTHER APPS (count)"), or reorder status ("MOVE: [App Name]"). Displays page indicator dots when multiple pages exist.
 - **Favorites Visual Indicator:** Shows a small red dot marker on favorited/starred app cells and list rows.
@@ -62,6 +62,32 @@
   - In Clear All section: Clears all notifications from memory.
   - In Notification Cards section: Launches the source app of the selected notification card.
 - `BACK` or `MENU`: Dismisses the Notification / Action Center and returns to Home screen.
+
+## Tasks
+
+### What it can do
+- **Offline Task List:** Persistent checklist stored in its own prefs file (kept across "Reset settings").
+- **Done / Undone Checkboxes:** Each row shows a box with a red check when done and strikes through completed tasks; header shows done/total count.
+- **Add & Edit:** Notes-style multi-tap keypad entry with English/Russian character sets, punctuation, case toggle, cursor movement and multi-line wrapping.
+- **Options Menu:** New task, Edit task, Delete task, Clear done, Exit.
+
+### Keys used
+- `UP / DOWN`: Moves selection in the list (scrolls with focus).
+- `CENTER / OK / ENTER`:
+  - List: tap toggles done/undone; hold deletes the selected task (opens the editor if the list is empty).
+  - Editor: tap saves; hold inserts a newline.
+- `MENU (Left Softkey)`:
+  - List: opens Options menu.
+  - Editor: backspace (hold repeats).
+- `BACK (Right Softkey)`:
+  - Editor: saves and returns to the list.
+  - List: exits Tasks back to the previous screen.
+- `Digits 0–9` (editor): Multi-tap letters/digits (same mapping as Notes).
+- `1`: Punctuation `.,!?`.
+- `#`: Switches typing language English/Russian.
+- `*`: Toggles lowercase/uppercase.
+- `LEFT / RIGHT` (editor): Moves cursor.
+- `UP / DOWN` (editor): Jumps to start/end of text.
 
 ## Settings
 

@@ -58,6 +58,7 @@ public class LauncherActivity extends Activity {
     private Mode introReturn = Mode.IDLE;   // where to go when the tour ends
     private CalculatorView calculatorView;
     private NotesView notesView;
+    private TasksView tasksView;
     private SnakeView snakeView;
     private MusicView musicView;
     private ContactsView contactsView;
@@ -151,6 +152,7 @@ public class LauncherActivity extends Activity {
         introView = findViewById(R.id.introView);
         calculatorView = findViewById(R.id.calculatorView);
         notesView = findViewById(R.id.notesView);
+        tasksView = findViewById(R.id.tasksView);
         snakeView = findViewById(R.id.snakeView);
         musicView = findViewById(R.id.musicView);
         contactsView = findViewById(R.id.contactsView);
@@ -166,6 +168,7 @@ public class LauncherActivity extends Activity {
         introView.setVisibility(View.GONE);
         calculatorView.setVisibility(View.GONE);
         notesView.setVisibility(View.GONE);
+        tasksView.setVisibility(View.GONE);
         snakeView.setVisibility(View.GONE);
         musicView.setVisibility(View.GONE);
         contactsView.setVisibility(View.GONE);
@@ -181,6 +184,7 @@ public class LauncherActivity extends Activity {
         };
         calculatorView.setOnClose(close);
         notesView.setOnClose(close);
+        tasksView.setOnClose(close);
         snakeView.setOnClose(close);
         musicView.setOnClose(close);
         contactsView.setOnClose(close);
@@ -884,6 +888,8 @@ public class LauncherActivity extends Activity {
             app = calculatorView;
         } else if (LocalApps.NOTES.equals(pkg)) {
             app = notesView;
+        } else if (LocalApps.TASKS.equals(pkg)) {
+            app = tasksView;
         } else if (LocalApps.SNAKE.equals(pkg)) {
             app = snakeView;
         } else if (LocalApps.MUSIC.equals(pkg)) {

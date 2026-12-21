@@ -47,6 +47,12 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <com.nothing.dumb.launcher.TasksView
+        android:id="@+id/tasksView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <com.nothing.dumb.launcher.SnakeView
         android:id="@+id/snakeView"
         android:layout_width="match_parent"
