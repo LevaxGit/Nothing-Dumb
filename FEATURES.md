@@ -22,7 +22,7 @@
 ## App menu
 
 ### What it can do
-- **App Displays:** Displays grid/list of pinned built-in apps (Calculator, Notes, Tasks, Snake, Music, Contacts, Call Log, Photos, Video, Clock), resolved system/firmware shortcuts (Camera, Gallery, Video, Calendar), and the synthetic "Other Apps" folder tile for non-pinned installed apps.
+- **App Displays:** Displays grid/list of pinned built-in apps (Calculator, Notes, Tasks, Weather, Snake, Music, Contacts, Call Log, Photos, Video, Clock), resolved system/firmware shortcuts (Camera, Gallery, Video, Calendar), and the synthetic "Other Apps" folder tile for non-pinned installed apps.
 - **Layout Modes:** Switches between a 3x4 Grid view (with red dotted focus ring and dotted grid separators) and a vertical S30-style List view (with inverted high-contrast focus bar).
 - **Header & Page Indicators:** Shows dynamic top header displaying focused app title, folder title ("OTHER APPS (count)"), or reorder status ("MOVE: [App Name]"). Displays page indicator dots when multiple pages exist.
 - **Favorites Visual Indicator:** Shows a small red dot marker on favorited/starred app cells and list rows.
@@ -88,6 +88,38 @@
 - `*`: Toggles lowercase/uppercase.
 - `LEFT / RIGHT` (editor): Moves cursor.
 - `UP / DOWN` (editor): Jumps to start/end of text.
+
+## Weather
+
+### What it can do
+- **Open-Meteo Forecast:** Current temperature, condition icon/text, high/low, feels-like, humidity and wind, plus compact next-3-day rows on the main screen. Default units: °C and km/h.
+- **7-Day Forecast Screen:** Opens directly from `MENU` on the main screen; lists each day with weekday/date, condition icon, rain probability (when above 0%) and high/low.
+- **Manual City Search:** First run or Change city opens a multi-tap search box (English/Russian sets, `0` or hold OK = space). Results come from Open-Meteo geocoding and are picked from a list (name, region, country). No GPS/location permission.
+- **Cached Offline:** The chosen city and last forecast are cached in SharedPreferences; the last data still displays when offline with an `OFFLINE` marker. Refreshes automatically on open if older than 30 minutes.
+- **No API Key:** Uses Open-Meteo public endpoints; no accounts or secrets.
+
+### Keys used
+- `CENTER / OK / ENTER`:
+  - Main: refreshes weather (or opens city search if no city is set yet).
+  - Forecast: refreshes weather.
+  - City search: tap runs the search; hold inserts a space.
+  - City results: picks the focused city.
+- `MENU (Left Softkey)`:
+  - Main: with a city set, opens the 7-day forecast; without a city, opens options (Set city / Exit).
+  - Forecast: opens options (Change city / Refresh / Back / Exit).
+  - City search: backspace (hold repeats).
+  - City results: opens options (Search again / Exit).
+- `BACK (Right Softkey)`:
+  - Main: exits Weather.
+  - Forecast: returns to main weather screen.
+  - City search: cancels search and returns to main.
+  - City results: returns to the search editor.
+- `UP / DOWN`: Moves selection in city results; in search editor jumps to start/end of text.
+- `LEFT / RIGHT` (search editor): Moves cursor.
+- `Digits 0–9` (search editor): Multi-tap letters (`0` = space, then digit 0).
+- `1`: Punctuation `.,!?`.
+- `#`: Switches typing language English/Russian.
+- `*`: Toggles lowercase/uppercase.
 
 ## Settings
 

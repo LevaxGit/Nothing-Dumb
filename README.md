@@ -25,6 +25,7 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 - **Icon styles** — built-in white monochrome rendering, or original colors
 - **Wallpapers** — Black / Gray / Dot grid
 - **Settings page** — everything configurable on-device with the keypad
+- **Mini apps** — Tasks checklist (offline, multi-tap keypad entry) and Weather (Open-Meteo forecast with manual city search, °C, cached offline)
 
 ## Screens
 
@@ -38,7 +39,8 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 
 - An Android keypad phone ("smart feature phone"), **Android 8.1** class
 - D-pad + number keypad sending standard Android key codes
-- ~1 MB of storage. No internet permission. Zero dependencies, tiny APK
+- ~1 MB of storage. Zero dependencies, tiny APK
+- Internet access is used only by the Weather mini app (Open-Meteo forecasts); everything else works offline
 
 *Developed and tested on a 240×320 / MT6735M / Android 8.1 device.*
 
@@ -74,8 +76,9 @@ Requires `adb` and a device with USB debugging enabled. First sync downloads Gra
 | `ACCESS_/CHANGE_WIFI_STATE` | Wi-Fi quick tile |
 | `BLUETOOTH`, `BLUETOOTH_ADMIN` | Bluetooth quick tile |
 | Notification access *(user-granted in settings)* | notification banner + center |
+| `INTERNET` | Weather mini app forecasts from Open-Meteo (no API key; last forecast cached offline) |
 
-The launcher has **no internet permission** and collects nothing.
+The launcher collects nothing: no accounts, analytics, or tracking. Internet access is used only by the Weather mini app to request forecasts from Open-Meteo.
 
 ## Roadmap
 
@@ -99,6 +102,7 @@ We think that's a feature, not a shame — proof that a focused human + an AI ag
 ## Credits & licenses
 
 - **NDot 47** font by [Interactivate](https://fontstruct.com/fontstructions/show/2047444) — bundled under the [SIL Open Font License 1.1](app/src/main/assets/fonts/LICENSE-ndot47.txt)
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) — free forecasts and geocoding, no API key
 - Design language inspired by [Nothing OS](https://nothing.tech)
 
 ## License

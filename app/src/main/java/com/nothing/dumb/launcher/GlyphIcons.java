@@ -119,6 +119,8 @@ final class GlyphIcons {
                 return get("image");
             case LocalApps.CLOCK:
                 return get("clock");
+            case LocalApps.WEATHER:
+                return get("weather");
             default:
                 return null;
         }

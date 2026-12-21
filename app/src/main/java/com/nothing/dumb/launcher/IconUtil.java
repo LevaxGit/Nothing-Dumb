@@ -160,6 +160,22 @@ public final class IconUtil {
                     c.drawPath(check, red);
                     break;
                 }
+                case LocalApps.WEATHER: {
+                    // sun peeking behind a cloud
+                    c.drawCircle(11, 11, 5f, stroke);
+                    for (int i = 0; i < 4; i++) {
+                        double a = Math.toRadians(i * 90 + 45);
+                        float ca = (float) Math.cos(a);
+                        float sa = (float) Math.sin(a);
+                        c.drawLine(11 + ca * 7f, 11 + sa * 7f,
+                                11 + ca * 9.5f, 11 + sa * 9.5f, stroke);
+                    }
+                    c.drawRoundRect(11, 17, 29, 27, 4, 4, fill);
+                    c.drawCircle(15, 17, 4.5f, fill);
+                    c.drawCircle(21, 15, 5.5f, fill);
+                    c.drawCircle(25, 18, 3.7f, fill);
+                    break;
+                }
                 case LocalApps.NOTES: {
                     c.drawRoundRect(6, 3, 26, 29, 3, 3, stroke);
                     Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);

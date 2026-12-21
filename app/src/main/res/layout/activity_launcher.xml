@@ -53,6 +53,12 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <com.nothing.dumb.launcher.WeatherView
+        android:id="@+id/weatherView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <com.nothing.dumb.launcher.SnakeView
         android:id="@+id/snakeView"
         android:layout_width="match_parent"
