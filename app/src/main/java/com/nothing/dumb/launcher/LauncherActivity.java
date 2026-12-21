@@ -1,5 +1,6 @@
 package com.nothing.dumb.launcher;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AppOpsManager;
 import android.app.usage.UsageStats;
@@ -44,6 +45,8 @@ public class LauncherActivity extends Activity {
 
     private enum Mode {IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS, LOCAL, INTRO}
 
+    private static final int REQ_INTRO_PERM = 500;
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private IdleView idleView;
     private MenuView menuView;
@@ -82,6 +85,7 @@ public class LauncherActivity extends Activity {
     private List<String> hiddenList = new ArrayList<>();
     private List<AppInfo> shortcutPickerApps = new ArrayList<>();
     private String hiddenActionPkg;
+    private String introPermLabel = "Permission";
 
     // center-key long-press tracking (no ACTION_LONG_PRESS on this kernel mapping,
     // so we detect holds via event repeat counts and act on key-up)
@@ -279,23 +283,47 @@ public class LauncherActivity extends Activity {
 
             @Override
             public String permissionStatus(int row) {
-                if (row == 0) return notifAccessGranted() ? "On" : "Off";
-                return SettingsStore.screenTime(LauncherActivity.this)
-                        ? (usageAccessGranted() ? "On" : "Pending") : "Off";
+                switch (row) {
+                    case 0:
+                        return notifAccessGranted() ? "On" : "Off";
+                    case 1:
+                        return SettingsStore.screenTime(LauncherActivity.this)
+                                ? (usageAccessGranted() ? "On" : "Pending") : "Off";
+                    case 2:
+                        return hasPermission(Manifest.permission.READ_CONTACTS) ? "On" : "Off";
+                    case 3:
+                        return hasPermission(Manifest.permission.READ_CALL_LOG) ? "On" : "Off";
+                    default:
+                        return hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                                ? "On" : "Off";
+                }
             }
 
             @Override
             public void onPermission(int row) {
-                if (row == 0) {
-                    if (notifAccessGranted()) {
-                        Toast.makeText(LauncherActivity.this, "Notifications: On",
-                                Toast.LENGTH_SHORT).show();
-                    } else {
-                        startActivity(new Intent(
-                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-                    }
-                } else {
-                    toggleScreenTime();
+                switch (row) {
+                    case 0:
+                        if (notifAccessGranted()) {
+                            Toast.makeText(LauncherActivity.this, "Notifications: On",
+                                    Toast.LENGTH_SHORT).show();
+                        } else {
+                            startActivity(new Intent(
+                                    Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                        }
+                        break;
+                    case 1:
+                        toggleScreenTime();
+                        break;
+                    case 2:
+                        requestIntroPermission(Manifest.permission.READ_CONTACTS, "Contacts");
+                        break;
+                    case 3:
+                        requestIntroPermission(Manifest.permission.READ_CALL_LOG, "Call log");
+                        break;
+                    default:
+                        requestIntroPermission(
+                                Manifest.permission.READ_EXTERNAL_STORAGE, "Storage");
+                        break;
                 }
             }
         });
@@ -362,6 +390,15 @@ public class LauncherActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode,
             String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (mode == Mode.INTRO) {
+            introView.refresh();
+            if (grantResults.length > 0) {
+                boolean granted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
+                Toast.makeText(this, introPermLabel + (granted ? ": On" : ": Off"),
+                        Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
         if (mode == Mode.LOCAL && currentLocal instanceof LocalApps.LocalExtras) {
             ((LocalApps.LocalExtras) currentLocal)
                     .onPermissionsResult(grantResults.length > 0
@@ -706,6 +743,20 @@ public class LauncherActivity extends Activity {
         String s = Settings.Secure.getString(getContentResolver(),
                 "enabled_notification_listeners");
         return s != null && s.contains(getPackageName());
+    }
+
+    private boolean hasPermission(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Grants a runtime permission from the intro's ALLOW ACCESS page. */
+    private void requestIntroPermission(String permission, String label) {
+        if (hasPermission(permission)) {
+            Toast.makeText(this, label + ": On", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        introPermLabel = label;
+        requestPermissions(new String[]{permission}, REQ_INTRO_PERM);
     }
 
     private void handleSettingsSelect(int index) {

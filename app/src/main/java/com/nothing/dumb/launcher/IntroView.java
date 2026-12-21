@@ -9,8 +9,8 @@ import android.view.View;
 
 /**
  * First-run introduction: a short paged tour of the keys, the home screen
- * and the app menu, plus the two optional permissions. Shown once on the
- * first launch and replayable from Settings > Intro.
+ * and the app menu, plus the permissions the launcher can request. Shown
+ * once on the first launch and replayable from Settings > Intro.
  */
 public class IntroView extends View {
     public interface Callbacks {
@@ -54,7 +54,9 @@ public class IntroView extends View {
             {"Right key ", "Back "},
     };
 
-    private static final String[] PERM_LABELS = {"Notifications ", "Screen time "};
+    private static final String[] PERM_LABELS = {
+            "Notifications ", "Screen time ", "Contacts ", "Call log ", "Storage "
+    };
 
     private Callbacks callbacks;
     private int page = 0;
@@ -186,7 +188,7 @@ public class IntroView extends View {
 
     private float permRows(Canvas c, float y) {
         int W = getWidth();
-        int rowH = 30;
+        int rowH = 28;
         for (int i = 0; i < PERM_LABELS.length; i++) {
             boolean focused = (i == permSel);
             if (focused) {
@@ -243,9 +245,9 @@ public class IntroView extends View {
                 para(c, "In app options you can star apps, set speed dial, hide or reorder them.", y + 14, Ui.DIM);
                 break;
             case PAGE_PERMS:
-                y = para(c, "Let the launcher show your notifications and screen time.", y, Ui.FG);
+                y = para(c, "Allow these permissions:", y, Ui.FG);
                 y = permRows(c, y);
-                para(c, "Optional. You can change this later in Settings.", y + 14, Ui.DIM);
+                para(c, "Optional. You can change these later in Settings.", y + 14, Ui.DIM);
                 break;
             default:
                 y = para(c, "That's it.", y, Ui.FG);
