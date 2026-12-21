@@ -83,6 +83,7 @@
   - Editor: saves and returns to the list.
   - List: exits Tasks back to the previous screen.
 - `Digits 0–9` (editor): Multi-tap letters/digits (same mapping as Notes).
+- `0` (editor): Space (tap again quickly for digit `0`).
 - `1`: Punctuation `.,!?`.
 - `#`: Switches typing language English/Russian.
 - `*`: Toggles lowercase/uppercase.

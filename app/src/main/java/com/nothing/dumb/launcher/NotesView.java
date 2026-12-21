@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * Built-in memo pad with multi-tap keypad typing (feature-phone style):
  *   digits 2-9 cycle letters (2 = a b c 2 ...) with a 1000 ms commit window
- *   1 = punctuation · # = switch language (EN/RU) · * = abc/ABC
+ *   0 = space then digit 0 · 1 = punctuation · # = switch language (EN/RU) · * = abc/ABC
  *   ☰ = backspace in the editor, Options menu in the list
  *   ← → move the cursor · center = newline (hold) / save (tap) · back = save
  *
@@ -32,13 +32,13 @@ public class NotesView extends View implements LocalApps.Local {
 
     /** Multi-tap character sets (English), indexed by digit 0..9. */
     private static final String[] SETS_EN = {
-            "0", ".,!?", "abc", "def", "ghi", "jkl", "mno", "pqrs",
+            " 0", ".,!?", "abc", "def", "ghi", "jkl", "mno", "pqrs",
             "tuv", "wxyz"
     };
 
     /** Multi-tap character sets (Russian ЙЦУКЕН multi-tap). */
     private static final String[] SETS_RU = {
-            "0", ".,!?", "абвг", "дежз", "ийкл", "мноп", "рсту",
+            " 0", ".,!?", "абвг", "дежз", "ийкл", "мноп", "рсту",
             "фхцч", "шщъы", "ьэюя"
     };
 

@@ -23,7 +23,8 @@ import java.util.List;
  *         menu = Options (New task / Edit task / Delete task / Clear done / Exit)
  *         back = exit
  *   editor: digits 2-9 cycle letters (2 = a b c 2 ...) with a 1000 ms commit
- *           window, 1 = punctuation, # = switch language (EN/RU), * = abc/ABC
+ *           window, 0 = space then digit 0, 1 = punctuation,
+ *           # = switch language (EN/RU), * = abc/ABC,
  *           menu = backspace, left/right = move cursor, up/down = buffer ends
  *           center hold = newline, center tap or back = save
  *
@@ -36,13 +37,13 @@ public class TasksView extends View implements LocalApps.Local {
 
     /** Multi-tap character sets (English), indexed by digit 0..9. */
     private static final String[] SETS_EN = {
-            "0", ".,!?", "abc", "def", "ghi", "jkl", "mno", "pqrs",
+            " 0", ".,!?", "abc", "def", "ghi", "jkl", "mno", "pqrs",
             "tuv", "wxyz"
     };
 
     /** Multi-tap character sets (Russian ЙЦУКЕН multi-tap). */
     private static final String[] SETS_RU = {
-            "0", ".,!?", "абвг", "дежз", "ийкл", "мноп", "рсту",
+            " 0", ".,!?", "абвг", "дежз", "ийкл", "мноп", "рсту",
             "фхцч", "шщъы", "ьэюя"
     };
 
