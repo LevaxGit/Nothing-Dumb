@@ -3,6 +3,7 @@ package com.nothing.dumb.launcher;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AppOpsManager;
+import android.app.role.RoleManager;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
 import android.content.BroadcastReceiver;
@@ -10,9 +11,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,6 +49,7 @@ public class LauncherActivity extends Activity {
     private enum Mode {IDLE, MENU, CONTEXT, T9, NOTIF, SETTINGS, LOCAL, INTRO}
 
     private static final int REQ_INTRO_PERM = 500;
+    private static final int REQ_HOME_ROLE = 501;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private IdleView idleView;
@@ -301,9 +305,11 @@ public class LauncherActivity extends Activity {
                         return hasPermission(Manifest.permission.READ_CONTACTS) ? "On" : "Off";
                     case 3:
                         return hasPermission(Manifest.permission.READ_CALL_LOG) ? "On" : "Off";
-                    default:
+                    case 4:
                         return hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                                 ? "On" : "Off";
+                    default:
+                        return isDefaultHome() ? "On" : "Off";
                 }
             }
 
@@ -328,9 +334,12 @@ public class LauncherActivity extends Activity {
                     case 3:
                         requestIntroPermission(Manifest.permission.READ_CALL_LOG, "Call log");
                         break;
-                    default:
+                    case 4:
                         requestIntroPermission(
                                 Manifest.permission.READ_EXTERNAL_STORAGE, "Storage");
+                        break;
+                    default:
+                        requestDefaultHome();
                         break;
                 }
             }
@@ -390,8 +399,9 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // back from a system settings screen opened by the intro
+        // back from a system settings screen opened by the intro or settings
         if (mode == Mode.INTRO) introView.refresh();
+        else if (mode == Mode.SETTINGS) settingsView.refresh(buildSettingsItems());
     }
 
     @Override
@@ -411,6 +421,18 @@ public class LauncherActivity extends Activity {
             ((LocalApps.LocalExtras) currentLocal)
                     .onPermissionsResult(grantResults.length > 0
                             && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_HOME_ROLE) {
+            boolean on = isDefaultHome();
+            Toast.makeText(this, "Set as home: " + (on ? "On" : "Off"),
+                    Toast.LENGTH_SHORT).show();
+            if (mode == Mode.INTRO) introView.refresh();
+            else if (mode == Mode.SETTINGS) settingsView.refresh(buildSettingsItems());
         }
     }
 
@@ -734,6 +756,7 @@ public class LauncherActivity extends Activity {
         items.add(new String[]{"Typing language",
                 SettingsStore.typingLanguage(this) == 1 ? "Russian" : "English"});
         items.add(new String[]{"Notifications", notifAccessGranted() ? "On" : "Off"});
+        items.add(new String[]{"Set as home", isDefaultHome() ? "On" : "Off"});
         items.add(new String[]{"Dumb mode", SettingsStore.dumbMode(this) ? "On" : "Off"});
         items.add(new String[]{"Hidden apps",
                 String.valueOf(SettingsStore.getHidden(this).size())});
@@ -755,6 +778,43 @@ public class LauncherActivity extends Activity {
 
     private boolean hasPermission(String permission) {
         return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** True when this launcher is the system's default HOME app. */
+    private boolean isDefaultHome() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager rm = getSystemService(RoleManager.class);
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                return rm.isRoleHeld(RoleManager.ROLE_HOME);
+            }
+        }
+        Intent home = new Intent(Intent.ACTION_MAIN);
+        home.addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo ri = getPackageManager()
+                .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        return ri != null && ri.activityInfo != null
+                && getPackageName().equals(ri.activityInfo.packageName);
+    }
+
+    /** Asks the system to make this launcher the default HOME app. */
+    private void requestDefaultHome() {
+        if (isDefaultHome()) {
+            Toast.makeText(this, "Set as home: On", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            RoleManager rm = getSystemService(RoleManager.class);
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                startActivityForResult(
+                        rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_HOME_ROLE);
+                return;
+            }
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        } catch (Exception e) {
+            Toast.makeText(this, "Open Settings > Home app", Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** Grants a runtime permission from the intro's ALLOW ACCESS page. */
@@ -795,35 +855,38 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 7: // Dumb mode
+            case 7: // Set as home
+                requestDefaultHome();
+                break;
+            case 8: // Dumb mode
                 toggleDumbMode();
                 break;
-            case 8: // Hidden apps
+            case 9: // Hidden apps
                 openHiddenContext();
                 break;
-            case 9: // T9 search
+            case 10: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 10: // Left shortcut
+            case 11: // Left shortcut
                 openIdleShortcutPicker(0);
                 return;
-            case 11: // Right shortcut
+            case 12: // Right shortcut
                 openIdleShortcutPicker(1);
                 return;
-            case 12: // Refresh apps
+            case 13: // Refresh apps
                 loadApps();
                 findIconPacks();
                 Toast.makeText(this, "Apps refreshed", Toast.LENGTH_SHORT).show();
                 break;
-            case 13: // Reset settings
+            case 14: // Reset settings
                 resetSettings();
                 break;
-            case 14: // Intro
+            case 15: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
-            case 15: // About
+            case 16: // About
                 Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
                 break;
             default:

@@ -55,7 +55,8 @@ public class IntroView extends View {
     };
 
     private static final String[] PERM_LABELS = {
-            "Notifications ", "Screen time ", "Contacts ", "Call log ", "Storage "
+            "Notifications ", "Screen time ", "Contacts ", "Call log ", "Storage ",
+            "Set as home "
     };
 
     private Callbacks callbacks;
@@ -188,7 +189,7 @@ public class IntroView extends View {
 
     private float permRows(Canvas c, float y) {
         int W = getWidth();
-        int rowH = 28;
+        int rowH = 25;
         for (int i = 0; i < PERM_LABELS.length; i++) {
             boolean focused = (i == permSel);
             if (focused) {
@@ -198,11 +199,11 @@ public class IntroView extends View {
             }
             Paint lp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
             lp.setTextAlign(Paint.Align.LEFT);
-            c.drawText(PERM_LABELS[i], 10, y + 19, lp);
+            c.drawText(PERM_LABELS[i], 10, y + 18, lp);
             String status = (callbacks == null) ? "" : callbacks.permissionStatus(i);
             Paint vp = Ui.text(11, focused ? Ui.BG : Ui.DIM, null);
             vp.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(status, W - 10, y + 19, vp);
+            c.drawText(status, W - 10, y + 18, vp);
             y += rowH;
         }
         return y + 8;
@@ -247,7 +248,7 @@ public class IntroView extends View {
             case PAGE_PERMS:
                 y = para(c, "Allow these permissions:", y, Ui.FG);
                 y = permRows(c, y);
-                para(c, "Optional. You can change these later in Settings.", y + 14, Ui.DIM);
+                para(c, "Optional. You can change these later in Settings.", y + 8, Ui.DIM);
                 break;
             default:
                 y = para(c, "That's it.", y, Ui.FG);

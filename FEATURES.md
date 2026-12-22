@@ -139,6 +139,7 @@
   - **Screen time:** Toggles home screen daily app usage counter (prompts system Usage Access settings if permission needed).
   - **Typing language:** Toggles notes typing keyboard language between English (`abc`) and Russian (`рус`).
   - **Notifications:** Displays notification listener status or opens system permission settings.
+  - **Set as home:** Shows whether the launcher is the system default HOME app and opens the system prompt/settings to set it.
   - **Dumb mode:** Toggles Dumb Mode ON/OFF (requires at least one starred favorite app).
   - **Hidden apps:** Opens unhide picker to manage and restore hidden apps.
   - **T9 search:** Opens T9 app search directly.
