@@ -7,6 +7,7 @@
 - **Clock & Date:** Displays large NDot matrix time (HH:mm) and date (EEEE dd.MM) in Nothing OS dot-matrix style.
 - **Screen Time Counter:** Displays daily screen time app usage ("USED XH YM" or "USED XM"), excluding launcher foreground time, when enabled in settings.
 - **Visual Motifs & Themes:** Renders Nothing OS aesthetic with dark background (supports Black, Gray, or Dot grid wallpaper options), 5-dot decorative motif, dotted line dividers, and softkey bar hints (Hamburger icon for Left Softkey, SELECT for Center, Chevron for Right Softkey).
+- **Audio Visualizer:** When the Visualizer permission (`RECORD_AUDIO`) is granted, the decorative dot row becomes a 19-bar equalizer reacting to the current audio output mix; without permission the 5-dot motif remains. Does not change any home-screen keys.
 - **Launcher Actions:** Quick access to Notification Center, App Menu, Phone Dialer, Speed Dial app shortcuts (digits 2–9), and Dumb mode toggle.
 
 ### Keys used
@@ -140,6 +141,7 @@
   - **Typing language:** Toggles notes typing keyboard language between English (`abc`) and Russian (`рус`).
   - **Notifications:** Displays notification listener status or opens system permission settings.
   - **Set as home:** Shows whether the launcher is the system default HOME app and opens the system prompt/settings to set it.
+  - **Audio visualizer:** Shows whether `RECORD_AUDIO` is granted and requests it for the home-screen equalizer.
   - **Dumb mode:** Toggles Dumb Mode ON/OFF (requires at least one starred favorite app).
   - **Hidden apps:** Opens unhide picker to manage and restore hidden apps.
   - **T9 search:** Opens T9 app search directly.

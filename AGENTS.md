@@ -31,7 +31,8 @@ Built-in apps menu: Calculator, Notes, Tasks, Weather, Snake, Music, Contacts, C
 Weather uses Open-Meteo (geocoding + forecast) over HTTPS with no API key; the chosen city and last forecast are cached in SharedPreferences (`nothing_weather`). Tasks (including optional reminder timestamps) and Notes persist in their own prefs files (`nothing_tasks`, `nothing_notes`). Task reminders fire through `AlarmManager` + a system notification channel (`task_reminders`) and are re-armed on `BOOT_COMPLETED` or when Tasks opens. Built-in app icons (except Music's drawn icon) and the control-center tiles load from `assets/glyphs`; missing glyphs fall back to in-code drawn icons.
 
 Manifest: HOME launcher activity, notification listener service, alarm receiver, task reminder receiver.
-Permissions: READ_CONTACTS, READ_CALL_LOG, READ_EXTERNAL_STORAGE, PACKAGE_USAGE_STATS, BLUETOOTH, BLUETOOTH_ADMIN, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, INTERNET, RECEIVE_BOOT_COMPLETED, BIND_NOTIFICATION_LISTENER_SERVICE.
+Permissions: READ_CONTACTS, READ_CALL_LOG, READ_EXTERNAL_STORAGE, PACKAGE_USAGE_STATS, BLUETOOTH, BLUETOOTH_ADMIN, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, INTERNET, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, RECEIVE_BOOT_COMPLETED, BIND_NOTIFICATION_LISTENER_SERVICE.
+Home screen visualizer: `IdleView` attaches a `Visualizer(0)` output-mix capture when RECORD_AUDIO is granted and the view is visible; it injects FFT bands (log-spaced 60 Hz–10 kHz) into 19 smoothed bars, stops on hide/pause, and falls back to the 5-dot motif otherwise. It does not change the IDLE key map.
 
 ## Key map (read from build 0.2; verify against the current source before relying on it)
 Android key codes: 4 BACK, 5 CALL, 7-16 digits 0-9, 19 UP, 20 DOWN, 21 LEFT, 22 RIGHT, 23 DPAD_CENTER, 66 ENTER, 82 MENU.

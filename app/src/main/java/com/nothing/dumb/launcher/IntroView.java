@@ -56,7 +56,7 @@ public class IntroView extends View {
 
     private static final String[] PERM_LABELS = {
             "Notifications ", "Screen time ", "Contacts ", "Call log ", "Storage ",
-            "Set as home "
+            "Set as home ", "Visualizer "
     };
 
     private Callbacks callbacks;
@@ -189,7 +189,7 @@ public class IntroView extends View {
 
     private float permRows(Canvas c, float y) {
         int W = getWidth();
-        int rowH = 25;
+        int rowH = 22;
         for (int i = 0; i < PERM_LABELS.length; i++) {
             boolean focused = (i == permSel);
             if (focused) {
@@ -199,11 +199,11 @@ public class IntroView extends View {
             }
             Paint lp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
             lp.setTextAlign(Paint.Align.LEFT);
-            c.drawText(PERM_LABELS[i], 10, y + 18, lp);
+            c.drawText(PERM_LABELS[i], 10, y + 16, lp);
             String status = (callbacks == null) ? "" : callbacks.permissionStatus(i);
             Paint vp = Ui.text(11, focused ? Ui.BG : Ui.DIM, null);
             vp.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(status, W - 10, y + 18, vp);
+            c.drawText(status, W - 10, y + 16, vp);
             y += rowH;
         }
         return y + 8;
