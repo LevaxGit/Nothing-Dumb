@@ -308,11 +308,8 @@ public class LauncherActivity extends Activity {
                     case 4:
                         return hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                                 ? "On" : "Off";
-                    case 5:
-                        return isDefaultHome() ? "On" : "Off";
                     default:
-                        return hasPermission(Manifest.permission.RECORD_AUDIO)
-                                ? "On" : "Off";
+                        return isDefaultHome() ? "On" : "Off";
                 }
             }
 
@@ -341,12 +338,8 @@ public class LauncherActivity extends Activity {
                         requestIntroPermission(
                                 Manifest.permission.READ_EXTERNAL_STORAGE, "Storage");
                         break;
-                    case 5:
-                        requestDefaultHome();
-                        break;
                     default:
-                        requestIntroPermission(
-                                Manifest.permission.RECORD_AUDIO, "Visualizer");
+                        requestDefaultHome();
                         break;
                 }
             }
@@ -407,15 +400,8 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // back from a system settings screen opened by the intro or settings
-        idleView.syncVisualizerPermission();
         if (mode == Mode.INTRO) introView.refresh();
         else if (mode == Mode.SETTINGS) settingsView.refresh(buildSettingsItems());
-    }
-
-    @Override
-    protected void onPause() {
-        idleView.pauseVisualizer();
-        super.onPause();
     }
 
     @Override
@@ -423,23 +409,12 @@ public class LauncherActivity extends Activity {
             String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (mode == Mode.INTRO) {
-            idleView.syncVisualizerPermission();
             introView.refresh();
             if (grantResults.length > 0) {
                 boolean granted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
                 Toast.makeText(this, introPermLabel + (granted ? ": On" : ": Off"),
                         Toast.LENGTH_SHORT).show();
             }
-            return;
-        }
-        if (mode == Mode.SETTINGS && requestCode == REQ_INTRO_PERM) {
-            idleView.syncVisualizerPermission();
-            if (grantResults.length > 0) {
-                boolean granted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
-                Toast.makeText(this, introPermLabel + (granted ? ": On" : ": Off"),
-                        Toast.LENGTH_SHORT).show();
-            }
-            settingsView.refresh(buildSettingsItems());
             return;
         }
         if (mode == Mode.LOCAL && currentLocal instanceof LocalApps.LocalExtras) {
@@ -782,8 +757,6 @@ public class LauncherActivity extends Activity {
                 SettingsStore.typingLanguage(this) == 1 ? "Russian" : "English"});
         items.add(new String[]{"Notifications", notifAccessGranted() ? "On" : "Off"});
         items.add(new String[]{"Set as home", isDefaultHome() ? "On" : "Off"});
-        items.add(new String[]{"Audio visualizer",
-                hasPermission(Manifest.permission.RECORD_AUDIO) ? "On" : "Off"});
         items.add(new String[]{"Dumb mode", SettingsStore.dumbMode(this) ? "On" : "Off"});
         items.add(new String[]{"Hidden apps",
                 String.valueOf(SettingsStore.getHidden(this).size())});
@@ -885,39 +858,35 @@ public class LauncherActivity extends Activity {
             case 7: // Set as home
                 requestDefaultHome();
                 break;
-            case 8: // Audio visualizer
-                requestIntroPermission(
-                        Manifest.permission.RECORD_AUDIO, "Visualizer");
-                break;
-            case 9: // Dumb mode
+            case 8: // Dumb mode
                 toggleDumbMode();
                 break;
-            case 10: // Hidden apps
+            case 9: // Hidden apps
                 openHiddenContext();
                 break;
-            case 11: // T9 search
+            case 10: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 12: // Left shortcut
+            case 11: // Left shortcut
                 openIdleShortcutPicker(0);
                 return;
-            case 13: // Right shortcut
+            case 12: // Right shortcut
                 openIdleShortcutPicker(1);
                 return;
-            case 14: // Refresh apps
+            case 13: // Refresh apps
                 loadApps();
                 findIconPacks();
                 Toast.makeText(this, "Apps refreshed", Toast.LENGTH_SHORT).show();
                 break;
-            case 15: // Reset settings
+            case 14: // Reset settings
                 resetSettings();
                 break;
-            case 16: // Intro
+            case 15: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
-            case 17: // About
+            case 16: // About
                 Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
                 break;
             default:

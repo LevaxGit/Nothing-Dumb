@@ -1,12 +1,9 @@
 package com.nothing.dumb.launcher;
 
-import android.Manifest;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.media.audiofx.Visualizer;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
@@ -23,8 +20,6 @@ import java.util.Locale;
 public class IdleView extends View {
 
     private static final int BAR_H = 26; // softkey bar height
-    private static final int VIS_BARS = 19;
-    private static final long VIS_FRAME_MS = 50;
 
     private int batteryLevel = 80;
     private boolean charging = false;
@@ -35,36 +30,9 @@ public class IdleView extends View {
     private boolean bannerShowing = false;
     private String bannerText = null;
     private int screenTimeMin = -1;     // -1 = hidden; app-usage minutes today
-    private Visualizer visualizer;
-    private final float[] visLevels = new float[VIS_BARS];
-    private final float[] visTargets = new float[VIS_BARS];
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.US);
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE dd.MM", Locale.US);
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable visTick = new Runnable() {
-        @Override
-        public void run() {
-            if (visualizer == null) return;
-            boolean changed = false;
-            boolean shown = isShown();
-            if (shown) {
-                synchronized (visTargets) {
-                    for (int i = 0; i < VIS_BARS; i++) {
-                        float target = visTargets[i];
-                        float cur = visLevels[i];
-                        float next = (target > cur)
-                                ? cur + (target - cur) * 0.55f
-                                : cur * 0.78f;
-                        if (next < 0.01f) next = 0f;
-                        if (Math.abs(next - cur) > 0.002f) changed = true;
-                        visLevels[i] = next;
-                    }
-                }
-                if (changed) invalidate();
-            }
-            handler.postDelayed(this, shown ? VIS_FRAME_MS : 200);
-        }
-    };
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -145,130 +113,15 @@ public class IdleView extends View {
         if (isShown()) invalidate();
     }
 
-    /** Starts/stops the visualizer to match visibility and RECORD_AUDIO. */
-    public void syncVisualizerPermission() {
-        boolean allowed = getContext().checkSelfPermission(
-                Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-        if (allowed && isShown()) startVisualizer();
-        else stopVisualizer();
-        if (isShown()) invalidate();
-    }
-
-    /** Called when the activity goes to the background. */
-    public void pauseVisualizer() {
-        stopVisualizer();
-    }
-
-    @Override
-    protected void onVisibilityChanged(View changedView, int visibility) {
-        super.onVisibilityChanged(changedView, visibility);
-        if (visibility == VISIBLE) syncVisualizerPermission();
-        else stopVisualizer();
-    }
-
-    private void startVisualizer() {
-        if (visualizer != null) return;
-        Visualizer v = null;
-        try {
-            v = new Visualizer(0);
-            int[] range = Visualizer.getCaptureSizeRange();
-            int size = 1024;
-            if (range != null && range.length >= 2) {
-                size = Math.max(range[0], Math.min(range[1], size));
-            }
-            v.setCaptureSize(size);
-            v.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
-                @Override
-                public void onWaveFormDataCapture(Visualizer visualizer,
-                        byte[] waveform, int samplingRate) {
-                }
-
-                @Override
-                public void onFftDataCapture(Visualizer vis, byte[] fft,
-                        int samplingRate) {
-                    if (visualizer == null) return;
-                    updateVisBands(fft, samplingRate / 1000);
-                }
-            }, Visualizer.getMaxCaptureRate(), false, true);
-            v.setEnabled(true);
-            visualizer = v;
-            handler.removeCallbacks(visTick);
-            handler.post(visTick);
-        } catch (Exception e) {
-            if (v != null) {
-                try {
-                    v.release();
-                } catch (Exception ignored) {
-                }
-            }
-            visualizer = null;
-        }
-    }
-
-    private void stopVisualizer() {
-        handler.removeCallbacks(visTick);
-        Visualizer v = visualizer;
-        visualizer = null;
-        synchronized (visTargets) {
-            for (int i = 0; i < VIS_BARS; i++) visTargets[i] = 0f;
-        }
-        for (int i = 0; i < VIS_BARS; i++) visLevels[i] = 0f;
-        if (v != null) {
-            try {
-                v.setEnabled(false);
-            } catch (Exception ignored) {
-            }
-            try {
-                v.setDataCaptureListener(null, 0, false, false);
-            } catch (Exception ignored) {
-            }
-            try {
-                v.release();
-            } catch (Exception ignored) {
-            }
-        }
-    }
-
-    /** Maps FFT bins (log-spaced 60 Hz..10 kHz) into 19 visualizer bars. */
-    private void updateVisBands(byte[] fft, int samplingRate) {
-        if (fft == null || fft.length < 8 || samplingRate <= 0) return;
-        int n = fft.length;
-        int half = n / 2;
-        float ratio = 10000f / 60f;
-        synchronized (visTargets) {
-            for (int b = 0; b < VIS_BARS; b++) {
-                float f0 = 60f * (float) Math.pow(ratio, b / (float) VIS_BARS);
-                float f1 = 60f * (float) Math.pow(ratio, (b + 1) / (float) VIS_BARS);
-                int k0 = Math.max(1, Math.round(f0 * n / samplingRate));
-                int k1 = Math.min(half,
-                        Math.max(k0 + 1, Math.round(f1 * n / samplingRate)));
-                float sum = 0f;
-                int count = 0;
-                for (int k = k0; k < k1 && k < half; k++) {
-                    int re = fft[2 * k];
-                    int im = fft[2 * k + 1];
-                    sum += (float) Math.sqrt(re * re + im * im);
-                    count++;
-                }
-                float avg = (count > 0) ? sum / count : 0f;
-                float level = (avg < 1.5f) ? 0f
-                        : (float) Math.sqrt(avg / 40f);
-                visTargets[b] = Math.min(1f, level);
-            }
-        }
-    }
-
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         handler.post(tick);
-        syncVisualizerPermission();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         handler.removeCallbacks(tick);
-        stopVisualizer();
         super.onDetachedFromWindow();
     }
 
@@ -361,15 +214,11 @@ public class IdleView extends View {
             c.drawText(st, W / 2f, 172, stp);
         }
 
-        // ---- audio visualizer (or the 5-dot motif until permission is granted)
-        if (visualizer != null) {
-            drawVisualizer(c, W);
-        } else {
-            float dotY = 196;
-            for (int i = 0; i < 5; i++) {
-                Paint pp = (i == 2) ? fg : dim;
-                c.drawCircle(W / 2f - 24 + i * 12, dotY, (i == 2) ? 3 : 2, pp);
-            }
+        // ---- decorative dot row
+        float dotY = 196;
+        for (int i = 0; i < 5; i++) {
+            Paint pp = (i == 2) ? fg : dim;
+            c.drawCircle(W / 2f - 24 + i * 12, dotY, (i == 2) ? 3 : 2, pp);
         }
 
         // ---- softkey bar
@@ -379,23 +228,5 @@ public class IdleView extends View {
         sk.setTextAlign(Paint.Align.CENTER);
         c.drawText("SELECT", W / 2f, H - 9, sk);
         Ui.drawChevronLeft(c, W - 10, H - BAR_H / 2f, fg);
-    }
-
-    private void drawVisualizer(Canvas c, int W) {
-        float barW = 4f;
-        float gap = 5f;
-        float total = VIS_BARS * barW + (VIS_BARS - 1) * gap;
-        float x0 = (W - total) / 2f;
-        float bottom = 236f;
-        float maxH = 40f;
-        Paint active = Ui.fill(Ui.FG);
-        Paint idle = Ui.fill(Ui.DIM);
-        for (int i = 0; i < VIS_BARS; i++) {
-            float lv = Math.max(0f, Math.min(1f, visLevels[i]));
-            float h = 2f + lv * (maxH - 2f);
-            float x = x0 + i * (barW + gap);
-            c.drawRect(x, bottom - h, x + barW, bottom,
-                    lv > 0.025f ? active : idle);
-        }
     }
 }

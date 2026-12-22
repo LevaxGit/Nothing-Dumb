@@ -21,10 +21,6 @@
     <!-- weather mini app: Open-Meteo forecast requests (last result cached) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- home-screen audio visualizer: output mix capture (user-granted) -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-
     <!-- task reminders: re-arm pending reminders after a reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

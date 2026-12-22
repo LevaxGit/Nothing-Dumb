@@ -14,7 +14,7 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 
 ## Features
 
-- **Idle clock screen** — big dot-matrix clock, live battery, real signal bars, notification dot, and an audio-reactive equalizer (with `RECORD_AUDIO` granted)
+- **Idle clock screen** — big dot-matrix clock, live battery, real signal bars, notification dot
 - **3×4 app grid** — paginated, S30-style header that follows focus, red dot-matrix focus ring
 - **T9 app search** — type `9-2-5` on the keypad to find WhatsApp. Wildcards on 0/1, works with any alphabet
 - **Notification center** — quick tiles (Wi-Fi / Bluetooth / Sound / Torch / Settings), Clear All, notification cards with app + time + body preview. Open any app straight from its card
@@ -77,8 +77,6 @@ Requires `adb` and a device with USB debugging enabled. First sync downloads Gra
 | `BLUETOOTH`, `BLUETOOTH_ADMIN` | Bluetooth quick tile |
 | Notification access *(user-granted in settings)* | notification banner + center |
 | `INTERNET` | Weather mini app forecasts from Open-Meteo (no API key; last forecast cached offline) |
-| `RECORD_AUDIO` *(user-granted)* | Audio visualizer on the home screen (output-mix FFT only; nothing is recorded or stored) |
-| `MODIFY_AUDIO_SETTINGS` | Allows the visualizer to attach to the audio output mix |
 | `RECEIVE_BOOT_COMPLETED` | Re-arm pending task reminders after a reboot |
 
 The launcher collects nothing: no accounts, analytics, or tracking. Internet access is used only by the Weather mini app to request forecasts from Open-Meteo.
