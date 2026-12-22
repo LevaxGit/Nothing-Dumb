@@ -1008,10 +1008,29 @@ public class LauncherActivity extends Activity {
                     && !favSet.contains(a.packageName)) continue;
             others.add(a);
         }
+        // system Gallery / Calendar shortcuts live inside "Other Apps"
+        // instead of the pinned grid; swap out any regular entry for the
+        // same package so the exact firmware component/icon is used
+        for (AppInfo a : systemTiles) {
+            if (!inOtherAppsFolder(a)) continue;
+            if (hidden.contains(a.packageName)) continue;
+            if (SettingsStore.dumbMode(this)
+                    && !favSet.contains(a.packageName)) continue;
+            int dup = -1;
+            for (int i = 0; i < others.size(); i++) {
+                if (others.get(i).packageName.equals(a.packageName)) {
+                    dup = i;
+                    break;
+                }
+            }
+            if (dup >= 0) others.set(dup, a);
+            else others.add(a);
+        }
         folderApps = others;
         menuView.setFolderApps(others);
         List<AppInfo> shown = new ArrayList<>(pinned);
         for (AppInfo a : systemTiles) {
+            if (inOtherAppsFolder(a)) continue;
             if (!hidden.contains(a.packageName)) shown.add(a);
         }
         shown.add(folderTile());
@@ -1021,6 +1040,12 @@ public class LauncherActivity extends Activity {
         // T9 always searches everything (except hidden apps): it is the
         // escape hatch that finds non-favorites even in dumb mode
         t9View.setApps(base);
+    }
+
+    /** True for system shortcuts that belong inside "Other Apps". */
+    private static boolean inOtherAppsFolder(AppInfo a) {
+        return a != null && ("gallery".equals(a.sysKind)
+                || "calendar".equals(a.sysKind));
     }
 
     /** The synthetic "Other Apps" folder entry at the end of the grid. */

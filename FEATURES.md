@@ -22,7 +22,7 @@
 ## App menu
 
 ### What it can do
-- **App Displays:** Displays grid/list of pinned built-in apps (Calculator, Notes, Tasks, Weather, Snake, Music, Contacts, Call Log, Photos, Video, Clock), resolved system/firmware shortcuts (Camera, Gallery, Video, Calendar), and the synthetic "Other Apps" folder tile for non-pinned installed apps.
+- **App Displays:** Displays grid/list of pinned built-in apps (Calculator, Notes, Tasks, Weather, Snake, Music, Contacts, Call Log, Photos, Video, Clock), resolved system/firmware shortcuts pinned to the grid (Camera, Video), and the synthetic "Other Apps" folder tile containing non-pinned installed apps plus the system Gallery and Calendar shortcuts when present.
 - **Layout Modes:** Switches between a 3x4 Grid view (with red dotted focus ring and dotted grid separators) and a vertical S30-style List view (with inverted high-contrast focus bar).
 - **Header & Page Indicators:** Shows dynamic top header displaying focused app title, folder title ("OTHER APPS (count)"), or reorder status ("MOVE: [App Name]"). Displays page indicator dots when multiple pages exist.
 - **Favorites Visual Indicator:** Shows a small red dot marker on favorited/starred app cells and list rows.
