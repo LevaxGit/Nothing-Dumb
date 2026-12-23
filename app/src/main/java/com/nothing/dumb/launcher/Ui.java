@@ -138,6 +138,11 @@ public final class Ui {
             canvas.drawBitmap(b, null, new RectF(left, top, left + dw, top + dh), p);
             b.recycle();
 
+            // Render in the Nothing dot-matrix "glyph" style.
+            Bitmap glyphed = glyphize(out, tw, th);
+            out.recycle();
+            out = glyphed;
+
             File dir = c.getFilesDir();
             File tmp = new File(dir, CUSTOM_FILE + ".tmp");
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
@@ -158,6 +163,51 @@ public final class Ui {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Converts an image into white dots on black: each grid cell gets a dot
+     * whose radius tracks the cell's (auto-contrasted) brightness.
+     */
+    private static Bitmap glyphize(Bitmap src, int w, int h) {
+        final int cell = 6;
+        int cols = Math.max(1, w / cell);
+        int rows = Math.max(1, h / cell);
+        Bitmap small = Bitmap.createScaledBitmap(src, cols, rows, true);
+        float[] lum = new float[cols * rows];
+        float min = 1f, max = 0f;
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < cols; x++) {
+                int px = small.getPixel(x, y);
+                float r = ((px >> 16) & 0xFF) / 255f;
+                float g = ((px >> 8) & 0xFF) / 255f;
+                float b = (px & 0xFF) / 255f;
+                float l = 0.299f * r + 0.587f * g + 0.114f * b;
+                lum[y * cols + x] = l;
+                if (l < min) min = l;
+                if (l > max) max = l;
+            }
+        }
+        if (small != src) small.recycle();
+
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawColor(BG);
+        Paint p = fill(FG);
+        float range = max - min;
+        float offX = (w - cols * cell) / 2f;
+        float offY = (h - rows * cell) / 2f;
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < cols; x++) {
+                float l = (lum[y * cols + x] - min) / (range > 0.04f ? range : 1f);
+                l = (float) Math.pow(l, 0.85);
+                if (l < 0.06f) continue;
+                float cx = offX + x * cell + cell / 2f;
+                float cy = offY + y * cell + cell / 2f;
+                c.drawCircle(cx, cy, 2.35f * l, p);
+            }
+        }
+        return out;
     }
 
     /** Cached full-screen background for the chosen wallpaper. */
