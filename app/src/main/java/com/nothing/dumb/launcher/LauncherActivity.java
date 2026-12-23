@@ -1740,11 +1740,18 @@ public class LauncherActivity extends Activity {
                 if (handled && center) suppressCenterUp = true;
                 return handled;
             }
-            case LOCAL:
+            case LOCAL: {
                 // built-in apps manage their own hold/repeat semantics
                 // (hold center = clear / newline; long-press center in menu
                 // etc. is handled inside the view)
-                return currentLocal != null && currentLocal.onKey(keyCode, event);
+                if (currentLocal == null) return true;
+                boolean handled = currentLocal.onKey(keyCode, event);
+                // If the app closed itself (e.g. Options -> Exit selected with
+                // Center), swallow the matching Center release so it doesn't
+                // immediately launch the focused app from the menu underneath.
+                if (handled && center && mode != Mode.LOCAL) suppressCenterUp = true;
+                return handled;
+            }
         }
         return super.onKeyDown(keyCode, event);
     }
