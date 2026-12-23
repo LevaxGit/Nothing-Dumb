@@ -50,6 +50,7 @@ public class LauncherActivity extends Activity {
 
     private static final int REQ_INTRO_PERM = 500;
     private static final int REQ_HOME_ROLE = 501;
+    private static final int REQ_WALLPAPER = 502;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private IdleView idleView;
@@ -362,7 +363,15 @@ public class LauncherActivity extends Activity {
                     PhoneStateListener.LISTEN_SIGNAL_STRENGTHS
                             | PhoneStateListener.LISTEN_SERVICE_STATE);
         }
-        Ui.setWallpaper(SettingsStore.wallpaper(this));
+        int wp = SettingsStore.wallpaper(this);
+        if (wp == 3) {
+            if (Ui.hasCustomWallpaper(this)) Ui.loadCustomWallpaper(this);
+            else {
+                wp = 0;
+                SettingsStore.setWallpaper(this, 0);
+            }
+        }
+        Ui.setWallpaper(wp);
         menuView.setListMode(SettingsStore.listView(this));
         loadApps();
         findIconPacks();
@@ -433,6 +442,40 @@ public class LauncherActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
             if (mode == Mode.INTRO) introView.refresh();
             else if (mode == Mode.SETTINGS) settingsView.refresh(buildSettingsItems());
+            return;
+        }
+        if (requestCode == REQ_WALLPAPER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                final Uri uri = data.getData();
+                final Context app = getApplicationContext();
+                Toast.makeText(this, "Setting wallpaper\u2026", Toast.LENGTH_SHORT).show();
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final boolean ok = Ui.saveCustomWallpaper(app, uri);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (ok) {
+                                    Ui.loadCustomWallpaper(LauncherActivity.this);
+                                    SettingsStore.setWallpaper(LauncherActivity.this, 3);
+                                    Ui.setWallpaper(3);
+                                    refreshWallpaperViews();
+                                    Toast.makeText(LauncherActivity.this,
+                                            "Wallpaper: Custom", Toast.LENGTH_SHORT).show();
+                                } else {
+                                    Toast.makeText(LauncherActivity.this,
+                                            "Couldnt load image", Toast.LENGTH_SHORT).show();
+                                }
+                                if (mode == Mode.SETTINGS) {
+                                    settingsView.refresh(buildSettingsItems());
+                                }
+                            }
+                        });
+                    }
+                }).start();
+            }
+            return;
         }
     }
 
@@ -642,6 +685,7 @@ public class LauncherActivity extends Activity {
         switch (SettingsStore.wallpaper(this)) {
             case 1: return "Wallpaper: Gray";
             case 2: return "Wallpaper: Dot grid";
+            case 3: return "Wallpaper: Custom";
             default: return "Wallpaper: Black";
         }
     }
@@ -668,12 +712,39 @@ public class LauncherActivity extends Activity {
     }
 
     private void cycleWallpaper() {
-        int next = (SettingsStore.wallpaper(this) + 1) % 3;
+        int cur = SettingsStore.wallpaper(this);
+        int next = (cur >= 2) ? 0 : cur + 1;
         SettingsStore.setWallpaper(this, next);
         Ui.setWallpaper(next);
+        refreshWallpaperViews();
+        Toast.makeText(this, wallpaperLabel(), Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshWallpaperViews() {
         idleView.invalidate();
         menuView.invalidate();
-        Toast.makeText(this, wallpaperLabel(), Toast.LENGTH_SHORT).show();
+        settingsView.invalidate();
+        if (contextView.getVisibility() == View.VISIBLE) contextView.invalidate();
+        if (introView.getVisibility() == View.VISIBLE) introView.invalidate();
+    }
+
+    /** Opens the system image picker to choose a custom wallpaper. */
+    private void pickCustomWallpaper() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(Intent.createChooser(i, "Pick wallpaper"), REQ_WALLPAPER);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Intent.ACTION_PICK,
+                        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                startActivityForResult(fallback, REQ_WALLPAPER);
+            } catch (Exception e2) {
+                Toast.makeText(this, "No image picker found", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private void cycleGridStyle() {
@@ -748,7 +819,10 @@ public class LauncherActivity extends Activity {
 
         int w = SettingsStore.wallpaper(this);
         items.add(new String[]{"Wallpaper",
-                (w == 1) ? "Gray" : (w == 2) ? "Dot grid" : "Black"});
+                (w == 1) ? "Gray" : (w == 2) ? "Dot grid"
+                        : (w == 3) ? "Custom" : "Black"});
+        items.add(new String[]{"Custom wallpaper",
+                Ui.hasCustomWallpaper(this) ? "Change" : "Pick image"});
         items.add(new String[]{"Grid style", SettingsStore.listView(this) ? "List" : "Grid"});
         boolean stOn = SettingsStore.screenTime(this);
         items.add(new String[]{"Screen time",
@@ -838,16 +912,19 @@ public class LauncherActivity extends Activity {
             case 2: // Wallpaper
                 cycleWallpaper();
                 break;
-            case 3: // Grid style
+            case 3: // Custom wallpaper
+                pickCustomWallpaper();
+                break;
+            case 4: // Grid style
                 cycleGridStyle();
                 break;
-            case 4: // Screen time
+            case 5: // Screen time
                 toggleScreenTime();
                 break;
-            case 5: // Typing language
+            case 6: // Typing language
                 cycleTypingLanguage();
                 break;
-            case 6: // Notifications
+            case 7: // Notifications
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -855,38 +932,38 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 7: // Set as home
+            case 8: // Set as home
                 requestDefaultHome();
                 break;
-            case 8: // Dumb mode
+            case 9: // Dumb mode
                 toggleDumbMode();
                 break;
-            case 9: // Hidden apps
+            case 10: // Hidden apps
                 openHiddenContext();
                 break;
-            case 10: // T9 search
+            case 11: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 11: // Left shortcut
+            case 12: // Left shortcut
                 openIdleShortcutPicker(0);
                 return;
-            case 12: // Right shortcut
+            case 13: // Right shortcut
                 openIdleShortcutPicker(1);
                 return;
-            case 13: // Refresh apps
+            case 14: // Refresh apps
                 loadApps();
                 findIconPacks();
                 Toast.makeText(this, "Apps refreshed", Toast.LENGTH_SHORT).show();
                 break;
-            case 14: // Reset settings
+            case 15: // Reset settings
                 resetSettings();
                 break;
-            case 15: // Intro
+            case 16: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
-            case 16: // About
+            case 17: // About
                 Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
                 break;
             default:
@@ -897,6 +974,7 @@ public class LauncherActivity extends Activity {
 
     private void resetSettings() {
         SettingsStore.reset(this);
+        Ui.deleteCustomWallpaper(this);
         Ui.setWallpaper(0);
         menuView.setListMode(false);
         loadApps(); // rebuild alphabetical order + regenerate icons
@@ -1403,6 +1481,7 @@ public class LauncherActivity extends Activity {
                 ? "Icon style: Monochrome" : "Icon style: Original");
         items.add(iconPackLabel());
         items.add(wallpaperLabel());
+        items.add("Custom wallpaper\u2026");
         items.add("T9 search");
         items.add("Settings");
         contextView.open(items);
@@ -1530,6 +1609,10 @@ public class LauncherActivity extends Activity {
         }
         if (item.startsWith("Wallpaper:")) {
             cycleWallpaper();
+            return;
+        }
+        if (item.equals("Custom wallpaper\u2026")) {
+            pickCustomWallpaper();
             return;
         }
         if (item.startsWith("Dumb mode:")) {

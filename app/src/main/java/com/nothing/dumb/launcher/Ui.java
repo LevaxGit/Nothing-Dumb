@@ -2,11 +2,19 @@ package com.nothing.dumb.launcher;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.media.ExifInterface;
+import android.net.Uri;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 /**
  * Shared design constants + drawing helpers for the Nothing-dumbphone look.
@@ -26,13 +34,130 @@ public final class Ui {
 
     // ---- wallpaper ---------------------------------------------------------
 
+    private static final String CUSTOM_FILE = "custom_wallpaper.png";
     private static int wallpaper = 0;
+    private static Bitmap customBmp;
     private static Bitmap bgCache;
 
-    /** 0 = black, 1 = dark gray, 2 = dot grid. */
+    /** 0 = black, 1 = dark gray, 2 = dot grid, 3 = custom image. */
     public static void setWallpaper(int id) {
         wallpaper = id;
         bgCache = null;
+    }
+
+    private static File customFile(Context c) {
+        return new File(c.getFilesDir(), CUSTOM_FILE);
+    }
+
+    public static boolean hasCustomWallpaper(Context c) {
+        File f = customFile(c);
+        return f.exists() && f.length() > 0;
+    }
+
+    /** Loads the saved custom wallpaper image into memory. */
+    public static void loadCustomWallpaper(Context c) {
+        customBmp = null;
+        bgCache = null;
+        File f = customFile(c);
+        if (!f.exists()) return;
+        try {
+            customBmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void deleteCustomWallpaper(Context c) {
+        customBmp = null;
+        bgCache = null;
+        File f = customFile(c);
+        if (f.exists()) f.delete();
+    }
+
+    /**
+     * Decodes a picked image, applies EXIF rotation, center-crops it to the
+     * screen size and saves it as the custom wallpaper file.
+     */
+    public static boolean saveCustomWallpaper(Context c, Uri uri) {
+        try {
+            int tw = Math.max(1, c.getResources().getDisplayMetrics().widthPixels);
+            int th = Math.max(1, c.getResources().getDisplayMetrics().heightPixels);
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                if (in == null) return false;
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false;
+
+            int sample = 1;
+            while (bounds.outWidth / (sample * 2) >= tw
+                    && bounds.outHeight / (sample * 2) >= th) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap b;
+            try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                if (in == null) return false;
+                b = BitmapFactory.decodeStream(in, null, opts);
+            }
+            if (b == null) return false;
+
+            // Apply EXIF orientation (phone photos are usually rotated 90°).
+            try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                if (in != null) {
+                    ExifInterface exif = new ExifInterface(in);
+                    int o = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL);
+                    Matrix m = new Matrix();
+                    if (o == ExifInterface.ORIENTATION_ROTATE_90) m.postRotate(90);
+                    else if (o == ExifInterface.ORIENTATION_ROTATE_180) m.postRotate(180);
+                    else if (o == ExifInterface.ORIENTATION_ROTATE_270) m.postRotate(270);
+                    else if (o == ExifInterface.ORIENTATION_FLIP_HORIZONTAL) m.postScale(-1, 1);
+                    else if (o == ExifInterface.ORIENTATION_FLIP_VERTICAL) m.postScale(1, -1);
+                    if (!m.isIdentity()) {
+                        Bitmap rotated = Bitmap.createBitmap(b, 0, 0,
+                                b.getWidth(), b.getHeight(), m, true);
+                        if (rotated != b) b.recycle();
+                        b = rotated;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            Bitmap out = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+            canvas.drawColor(BG);
+            float scale = Math.max(tw / (float) b.getWidth(), th / (float) b.getHeight());
+            float dw = b.getWidth() * scale;
+            float dh = b.getHeight() * scale;
+            float left = (tw - dw) / 2f;
+            float top = (th - dh) / 2f;
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(b, null, new RectF(left, top, left + dw, top + dh), p);
+            b.recycle();
+
+            File dir = c.getFilesDir();
+            File tmp = new File(dir, CUSTOM_FILE + ".tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                if (!out.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
+                    out.recycle();
+                    tmp.delete();
+                    return false;
+                }
+            }
+            out.recycle();
+            File dst = customFile(c);
+            if (dst.exists()) dst.delete();
+            if (!tmp.renameTo(dst)) {
+                tmp.delete();
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** Cached full-screen background for the chosen wallpaper. */
@@ -42,7 +167,17 @@ public final class Ui {
         }
         Bitmap b = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
         Canvas bc = new Canvas(b);
-        if (wallpaper == 1) {
+        if (wallpaper == 3 && customBmp != null) {
+            bc.drawColor(BG);
+            float scale = Math.max(w / (float) customBmp.getWidth(),
+                    h / (float) customBmp.getHeight());
+            float dw = customBmp.getWidth() * scale;
+            float dh = customBmp.getHeight() * scale;
+            float left = (w - dw) / 2f;
+            float top = (h - dh) / 2f;
+            bc.drawBitmap(customBmp, null, new RectF(left, top, left + dw, top + dh),
+                    new Paint(Paint.FILTER_BITMAP_FLAG));
+        } else if (wallpaper == 1) {
             bc.drawColor(0xFF141414);
         } else {
             bc.drawColor(BG);
