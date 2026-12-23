@@ -30,6 +30,10 @@ public class CalculatorView extends View implements LocalApps.Local {
     private boolean err = false;
     private boolean justEvaluated = false;
     private boolean centerHoldDone = false;
+    // last completed calculation, shown as history on the display card
+    private String doneA = "";
+    private String doneB = "";
+    private char doneOp = 0;
 
     public CalculatorView(Context c) {
         this(c, null);
@@ -75,6 +79,9 @@ public class CalculatorView extends View implements LocalApps.Local {
         entry = "";
         err = false;
         justEvaluated = false;
+        doneA = "";
+        doneB = "";
+        doneOp = 0;
         invalidate();
     }
 
@@ -119,6 +126,9 @@ public class CalculatorView extends View implements LocalApps.Local {
         if (justEvaluated) {
             entry = "";
             justEvaluated = false;
+            doneA = "";
+            doneB = "";
+            doneOp = 0;
         }
         if (entry.length() >= 13) return;
         entry = entry + d;
@@ -141,17 +151,29 @@ public class CalculatorView extends View implements LocalApps.Local {
         }
         op = newOp;
         justEvaluated = false;
+        doneA = "";
+        doneB = "";
+        doneOp = 0;
         invalidate();
     }
 
     private void equals() {
         if (err || op == 0 || entry.isEmpty()) return;
+        String a = fmt(acc);
+        String b = entry;
+        char o = op;
         acc = apply(acc, val(entry));
         if (err) {
             entry = "";
             op = 0;
             acc = 0;
+            doneA = "";
+            doneB = "";
+            doneOp = 0;
         } else {
+            doneA = a;
+            doneB = b;
+            doneOp = o;
             entry = fmt(acc);
             op = 0;
             justEvaluated = true;
@@ -163,6 +185,13 @@ public class CalculatorView extends View implements LocalApps.Local {
         if (err) {
             clearAll();
             return;
+        }
+        if (justEvaluated) {
+            justEvaluated = false;
+            doneA = "";
+            doneB = "";
+            doneOp = 0;
+            op = 0;
         }
         if (!entry.isEmpty()) {
             entry = entry.substring(0, entry.length() - 1);
@@ -206,6 +235,9 @@ public class CalculatorView extends View implements LocalApps.Local {
                     if (justEvaluated) {
                         entry = "";
                         justEvaluated = false;
+                        doneA = "";
+                        doneB = "";
+                        doneOp = 0;
                     }
                     entry = entry.isEmpty() ? "0." : entry + ".";
                     invalidate();
@@ -257,6 +289,15 @@ public class CalculatorView extends View implements LocalApps.Local {
         }
     }
 
+    /** Trims characters from the left until the text fits maxW. */
+    private static String fitTail(Paint p, String s, float maxW) {
+        String out = s;
+        while (out.length() > 1 && p.measureText(out) > maxW) {
+            out = out.substring(1);
+        }
+        return out;
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         int W = getWidth();
@@ -267,32 +308,75 @@ public class CalculatorView extends View implements LocalApps.Local {
         th.setTextAlign(Paint.Align.CENTER);
         c.drawText("CALCULATOR", W / 2f, 20, th);
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
-        // expression line (what has been computed so far)
-        Paint ep = Ui.text(11, Ui.DIM, null);
-        ep.setTextAlign(Paint.Align.RIGHT);
-        if (op != 0 && !err) {
-            String e = fmt(acc) + " " + opSymbol(op);
-            while (ep.measureText(e) > W - 28 && e.length() > 1) {
-                e = e.substring(e.length() - 1);
-            }
-            c.drawText(e, W - 14, 56, ep);
+
+        // ---- inverted white display card, like the classic Nokia calculator
+        int cardTop = 32;
+        int cardBottom = H - 72;
+        int cardLeft = 8;
+        int cardRight = W - 8;
+        c.drawRoundRect(new android.graphics.RectF(cardLeft, cardTop, cardRight, cardBottom),
+                10, 10, Ui.fill(0xFFFFFFFF));
+
+        // Build the two history lines and the main display line.
+        String topLine = "";
+        String midLine = "";
+        String sign = "";
+        String main;
+        if (err) {
+            main = "ERR";
+        } else if (justEvaluated && doneOp != 0) {
+            topLine = doneA;
+            midLine = opSymbol(doneOp) + " " + doneB;
+            sign = "=";
+            main = entry.isEmpty() ? "0" : entry;
+        } else if (op != 0) {
+            topLine = fmt(acc);
+            midLine = opSymbol(op);
+            main = entry.isEmpty() ? "0" : entry;
+        } else {
+            main = entry.isEmpty() ? "0" : entry;
         }
 
-        // main display
-        String main = err ? "ERR" : (entry.isEmpty() ? "0" : entry);
-        Paint mp = Ui.text(28, err ? Ui.RED : Ui.FG, Ui.NDOT);
+        int divY = cardBottom - 52;
+        int pad = 16;
+        float textRight = cardRight - pad;
+
+        Paint hist = Ui.text(18, 0xFF000000, Ui.NDOT);
+        hist.setTextAlign(Paint.Align.RIGHT);
+        if (!midLine.isEmpty()) {
+            c.drawText(fitTail(hist, midLine, textRight - cardLeft - pad),
+                    textRight, divY - 10, hist);
+        }
+        if (!topLine.isEmpty()) {
+            c.drawText(fitTail(hist, topLine, textRight - cardLeft - pad),
+                    textRight, divY - 32, hist);
+        }
+
+        Paint divider = Ui.fill(0xFF2A2A2A);
+        divider.setStrokeWidth(1.2f);
+        c.drawLine(cardLeft + 8, divY, cardRight - 8, divY, divider);
+
+        int ink = err ? Ui.RED : 0xFF000000;
+        if (!sign.isEmpty()) {
+            Paint sp = Ui.text(30, ink, Ui.NDOT);
+            sp.setTextAlign(Paint.Align.LEFT);
+            c.drawText(sign, cardLeft + pad, cardBottom - 14, sp);
+        }
+
+        Paint mp = Ui.text(38, ink, Ui.NDOT);
         mp.setTextAlign(Paint.Align.RIGHT);
-        String m = main;
-        while (mp.measureText(m) > W - 28 && m.length() > 1) {
-            m = m.substring(1); // keep the tail (right-aligned numbers)
+        float avail = textRight - (cardLeft + pad + (sign.isEmpty() ? 0 : 26));
+        while (mp.getTextSize() > 18 && mp.measureText(main) > avail) {
+            mp.setTextSize(mp.getTextSize() - 2);
         }
-        c.drawText(m, W - 14, 108, mp);
+        String m = fitTail(mp, main, avail);
+        c.drawText(m, textRight, cardBottom - 14, mp);
 
-        // hint row
+        // key legend between the card and the softkey bar
         Paint hp = Ui.text(9, Ui.DIM, null);
         hp.setTextAlign(Paint.Align.CENTER);
-        c.drawText("\u2191+  \u2212\u2193  \u00F7\u2190  \u2192\u00D7  * \u232B  # .",
-                W / 2f, 150, hp);
+        c.drawText("\u2191+  \u2193\u2212  \u2190\u00F7  \u2192\u00D7", W / 2f, cardBottom + 18, hp);
+        c.drawText("* \u232B   # .   OK = (hold clear)", W / 2f, cardBottom + 33, hp);
 
         // softkey bar
         Ui.dottedLine(c, 6, H - 26, W - 6, H - 26, Ui.DIM);
