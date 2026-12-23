@@ -99,28 +99,31 @@
 
 ### What it can do
 - **Open-Meteo Forecast:** Current temperature, condition icon/text, high/low, feels-like, humidity and wind, plus compact next-3-day rows on the main screen. Default units: °C and km/h.
-- **7-Day Forecast Screen:** Opens directly from `MENU` on the main screen; lists each day with weekday/date, condition icon, rain probability (when above 0%) and high/low.
+- **Tabbed Screens:** `NOW`, `HOURLY` and `7 DAYS` tabs at the top; switch with `LEFT` / `RIGHT` (wraps around).
+- **Hourly Screen:** Next 24 hours from the current hour, each row showing time (`NOW` for the current hour), condition icon, condition text, rain probability (when above 0%) and temperature. `UP` / `DOWN` moves the red focus ring and scrolls the list.
+- **7-Day Forecast Screen:** Lists each day with weekday/date, condition icon, rain probability (when above 0%) and high/low.
 - **Manual City Search:** First run or Change city opens a multi-tap search box (English/Russian sets, `0` or hold OK = space). Results come from Open-Meteo geocoding and are picked from a list (name, region, country). No GPS/location permission.
-- **Cached Offline:** The chosen city and last forecast are cached in SharedPreferences; the last data still displays when offline with an `OFFLINE` marker. Refreshes automatically on open if older than 30 minutes.
+- **Cached Offline:** The chosen city and last forecast (including hourly data) are cached in SharedPreferences; the last data still displays when offline with an `OFFLINE` marker. Refreshes automatically on open if older than 30 minutes.
 - **No API Key:** Uses Open-Meteo public endpoints; no accounts or secrets.
 
 ### Keys used
 - `CENTER / OK / ENTER`:
-  - Main: refreshes weather (or opens city search if no city is set yet).
-  - Forecast: refreshes weather.
+  - Main / Hourly / Forecast: refreshes weather (or opens city search if no city is set yet).
   - City search: tap runs the search; hold inserts a space.
   - City results: picks the focused city.
 - `MENU (Left Softkey)`:
-  - Main: with a city set, opens the 7-day forecast; without a city, opens options (Set city / Exit).
-  - Forecast: opens options (Change city / Refresh / Back / Exit).
+  - Main: with a city set, switches to the 7-day forecast tab; without a city, opens options (Set city / Exit).
+  - Hourly / Forecast: opens options (Change city / Refresh / Back / Exit).
   - City search: backspace (hold repeats).
   - City results: opens options (Search again / Exit).
 - `BACK (Right Softkey)`:
   - Main: exits Weather.
-  - Forecast: returns to main weather screen.
+  - Hourly / Forecast: returns to the Now (main weather) tab.
   - City search: cancels search and returns to main.
   - City results: returns to the search editor.
+- `UP / DOWN` (Hourly): moves selection up/down through the hourly rows and scrolls.
 - `UP / DOWN`: Moves selection in city results; in search editor jumps to start/end of text.
+- `LEFT / RIGHT` (Main / Hourly / Forecast): switches tabs (`NOW` ↔ `HOURLY` ↔ `7 DAYS`).
 - `LEFT / RIGHT` (search editor): Moves cursor.
 - `Digits 0–9` (search editor): Multi-tap letters (`0` = space, then digit 0).
 - `1`: Punctuation `.,!?`.

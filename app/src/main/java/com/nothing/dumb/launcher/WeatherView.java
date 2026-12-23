@@ -27,11 +27,16 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Built-in weather app using Open-Meteo (no API key, manual city choice):
- *   main: current conditions + next 3 days; center = refresh; menu = forecast
+ *   tabs: NOW / HOURLY / 7 DAYS switched with left/right; city search has its
+ *         own screens.
+ *   main: current conditions + next 3 days; center = refresh; menu = 7 days;
  *         back = exit
+ *   hourly: next 24 hours, up/down selects; center = refresh;
+ *         menu = options; back = now
  *   forecast: 7-day list; center = refresh; menu = Change city / Refresh /
  *             Back / Exit; back = main
  *   city search: multi-tap typing (0 or hold center = space), center = search,
@@ -49,6 +54,11 @@ public class WeatherView extends View implements LocalApps.Local {
     private static final int SCREEN_FORECAST = 1;
     private static final int SCREEN_CITY_EDIT = 2;
     private static final int SCREEN_CITY_RESULTS = 3;
+    private static final int SCREEN_HOURLY = 4;
+
+    private static final int HOURLY_TOP = 48;
+    private static final int HOURLY_ROW_H = 27;
+    private static final int HOURLY_MAX = 24;
 
     private static final String PREFS = "nothing_weather";
 
@@ -90,9 +100,18 @@ public class WeatherView extends View implements LocalApps.Local {
         int precip;
     }
 
+    private static class Hour {
+        String time = "";
+        int code;
+        double temp;
+        int precip;
+    }
+
     private static class Forecast {
         Current cur;
         final List<Day> days = new ArrayList<>();
+        final List<Hour> hours = new ArrayList<>();
+        int utcOffsetSeconds = 0;
         long updatedAt;
     }
 
@@ -108,6 +127,7 @@ public class WeatherView extends View implements LocalApps.Local {
     private boolean lastError = false;
     private boolean fetching = false;
     private int weatherGen = 0;
+    private int hourlySel = 0, hourlyScroll = 0;
 
     private List<City> cityResults = new ArrayList<>();
     private int citySel = 0, cityScroll = 0;
@@ -226,6 +246,8 @@ public class WeatherView extends View implements LocalApps.Local {
             }
         }
         screen = SCREEN_MAIN;
+        hourlySel = 0;
+        hourlyScroll = 0;
         menu.close();
         searchGen++;
         searching = false;
@@ -241,6 +263,7 @@ public class WeatherView extends View implements LocalApps.Local {
         setVisibility(VISIBLE);
         invalidate();
         if (city != null && (forecast == null
+                || forecast.hours.isEmpty()
                 || System.currentTimeMillis() - cacheTime > STALE_MS)) {
             refreshWeather(false);
         }
@@ -301,6 +324,8 @@ public class WeatherView extends View implements LocalApps.Local {
                 + "relative_humidity_2m,weather_code,wind_speed_10m"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
                 + "precipitation_probability_max"
+                + "&hourly=temperature_2m,weather_code,"
+                + "precipitation_probability"
                 + "&timezone=auto&forecast_days=7"
                 + "&temperature_unit=celsius&wind_speed_unit=kmh";
     }
@@ -339,6 +364,30 @@ public class WeatherView extends View implements LocalApps.Local {
             f.days.add(d);
         }
         if (f.days.isEmpty()) throw new JSONException("No forecast days");
+        f.utcOffsetSeconds = root.optInt("utc_offset_seconds", 0);
+        JSONObject hourly = root.optJSONObject("hourly");
+        if (hourly != null) {
+            JSONArray hTime = hourly.optJSONArray("time");
+            JSONArray hTemp = hourly.optJSONArray("temperature_2m");
+            JSONArray hCode = hourly.optJSONArray("weather_code");
+            JSONArray hPrec = hourly.optJSONArray("precipitation_probability");
+            if (hTime != null && hTemp != null) {
+                int n = Math.min(hTime.length(), hTemp.length());
+                for (int i = 0; i < n; i++) {
+                    if (hTime.isNull(i) || hTemp.isNull(i)) continue;
+                    double t = hTemp.optDouble(i, Double.NaN);
+                    if (Double.isNaN(t)) continue;
+                    Hour h = new Hour();
+                    h.time = hTime.optString(i, "");
+                    h.temp = t;
+                    h.code = (hCode != null && i < hCode.length()
+                            && !hCode.isNull(i)) ? hCode.optInt(i, -1) : -1;
+                    h.precip = (hPrec != null && i < hPrec.length()
+                            && !hPrec.isNull(i)) ? hPrec.optInt(i, -1) : -1;
+                    f.hours.add(h);
+                }
+            }
+        }
         return f;
     }
 
@@ -504,6 +553,8 @@ public class WeatherView extends View implements LocalApps.Local {
         searching = false;
         searchGen++;
         screen = SCREEN_MAIN;
+        hourlySel = 0;
+        hourlyScroll = 0;
         prefs().edit().putString("city", cityToJson(c))
                 .remove("cache_json").remove("cache_time").apply();
         invalidate();
@@ -522,6 +573,65 @@ public class WeatherView extends View implements LocalApps.Local {
         int rows = cityVisibleRows();
         if (citySel < cityScroll) cityScroll = citySel;
         else if (citySel >= cityScroll + rows) cityScroll = citySel - rows + 1;
+        invalidate();
+    }
+
+    // ---------------------------------------------------------------- hourly
+
+    private static boolean isWeatherTab(int scr) {
+        return scr == SCREEN_MAIN || scr == SCREEN_HOURLY
+                || scr == SCREEN_FORECAST;
+    }
+
+    private static int tabIndex(int scr) {
+        if (scr == SCREEN_HOURLY) return 1;
+        if (scr == SCREEN_FORECAST) return 2;
+        return 0;
+    }
+
+    private void switchTab(int dir) {
+        int next = (tabIndex(screen) + dir + 3) % 3;
+        if (next == 0) screen = SCREEN_MAIN;
+        else if (next == 1) screen = SCREEN_HOURLY;
+        else screen = SCREEN_FORECAST;
+        invalidate();
+    }
+
+    /** Index of the first hourly entry at or after the city's current hour. */
+    private static int hourlyStart(Forecast f) {
+        if (f == null || f.hours.isEmpty()) return 0;
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        cal.setTimeInMillis(System.currentTimeMillis()
+                + f.utcOffsetSeconds * 1000L);
+        String now = String.format(Locale.US, "%04d-%02d-%02dT%02d:00",
+                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH),
+                cal.get(Calendar.HOUR_OF_DAY));
+        for (int i = 0; i < f.hours.size(); i++) {
+            if (f.hours.get(i).time.compareTo(now) >= 0) return i;
+        }
+        return f.hours.size() - 1;
+    }
+
+    private int hourlyCount() {
+        if (forecast == null || forecast.hours.isEmpty()) return 0;
+        int start = hourlyStart(forecast);
+        return Math.max(0, Math.min(HOURLY_MAX, forecast.hours.size() - start));
+    }
+
+    private int hourlyRows() {
+        return Math.max(1, (getHeight() - BAR_H - HOURLY_TOP) / HOURLY_ROW_H);
+    }
+
+    private void moveHourlySel(int delta) {
+        int count = hourlyCount();
+        if (count <= 0) return;
+        int next = Math.max(0, Math.min(count - 1, hourlySel + delta));
+        if (next == hourlySel) return;
+        hourlySel = next;
+        int rows = hourlyRows();
+        if (hourlySel < hourlyScroll) hourlyScroll = hourlySel;
+        else if (hourlySel >= hourlyScroll + rows) hourlyScroll = hourlySel - rows + 1;
         invalidate();
     }
 
@@ -615,7 +725,7 @@ public class WeatherView extends View implements LocalApps.Local {
             searching = false;
             screen = SCREEN_CITY_EDIT;
             invalidate();
-        } else if (screen == SCREEN_FORECAST) {
+        } else if (screen == SCREEN_FORECAST || screen == SCREEN_HOURLY) {
             screen = SCREEN_MAIN;
             invalidate();
         } else {
@@ -629,7 +739,7 @@ public class WeatherView extends View implements LocalApps.Local {
             return;
         }
         if (repeat != 0) return;
-        if (screen == SCREEN_FORECAST) {
+        if (screen == SCREEN_FORECAST || screen == SCREEN_HOURLY) {
             menu.open(java.util.Arrays.asList(
                     "Change city", "Refresh", "Back", "Exit"));
             invalidate();
@@ -682,21 +792,25 @@ public class WeatherView extends View implements LocalApps.Local {
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (screen == SCREEN_CITY_RESULTS) moveCitySel(-1);
+                else if (screen == SCREEN_HOURLY) moveHourlySel(-1);
                 else if (screen == SCREEN_CITY_EDIT && repeat == 0) {
                     moveCursor(-cursor);
                 }
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (screen == SCREEN_CITY_RESULTS) moveCitySel(1);
+                else if (screen == SCREEN_HOURLY) moveHourlySel(1);
                 else if (screen == SCREEN_CITY_EDIT && repeat == 0) {
                     moveCursor(buf.length() - cursor);
                 }
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 if (screen == SCREEN_CITY_EDIT && repeat <= 2) moveCursor(-1);
+                else if (isWeatherTab(screen) && repeat == 0) switchTab(-1);
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (screen == SCREEN_CITY_EDIT && repeat <= 2) moveCursor(1);
+                else if (isWeatherTab(screen) && repeat == 0) switchTab(1);
                 return true;
             case KeyEvent.KEYCODE_STAR:
                 if (screen == SCREEN_CITY_EDIT) {
@@ -927,22 +1041,44 @@ public class WeatherView extends View implements LocalApps.Local {
         int H = getHeight();
         c.drawBitmap(Ui.background(W, H), 0, 0, null);
         if (screen == SCREEN_FORECAST) drawForecast(c, W, H);
+        else if (screen == SCREEN_HOURLY) drawHourly(c, W, H);
         else if (screen == SCREEN_CITY_EDIT) drawCityEditor(c, W, H);
         else if (screen == SCREEN_CITY_RESULTS) drawCityResults(c, W, H);
         else drawMain(c, W, H);
         menu.draw(c, W, H);
     }
 
-    private void drawMain(Canvas c, int W, int H) {
-        Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
-        th.setTextAlign(Paint.Align.CENTER);
-        c.drawText("WEATHER", W / 2f, 20, th);
-        Paint st = Ui.text(9, lastError ? Ui.RED : Ui.DIM, null);
-        st.setTextAlign(Paint.Align.RIGHT);
-        String status = lastError ? "OFFLINE"
-                : (fetching ? "..." : (cacheTime > 0 ? clockLabel(cacheTime) : ""));
-        if (!status.isEmpty()) c.drawText(status, W - 8, 20, st);
+    /** NOW / HOURLY / 7 DAYS tab strip; active tab has a red marker. */
+    private void drawTabs(Canvas c, int W, int active) {
+        String[] labels = {"NOW", "HOURLY", "7 DAYS"};
+        float[] cxs = {W / 6f, W / 2f, W * 5f / 6f};
+        for (int i = 0; i < labels.length; i++) {
+            Paint tp = Ui.text(11, i == active ? Ui.FG : Ui.DIM, Ui.NDOT);
+            tp.setTextAlign(Paint.Align.CENTER);
+            c.drawText(labels[i], cxs[i], 18, tp);
+            if (i == active) {
+                c.drawRoundRect(new RectF(cxs[i] - 16, 21.5f,
+                        cxs[i] + 16, 24.5f), 1.5f, 1.5f, Ui.fill(Ui.RED));
+            }
+        }
         Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
+    }
+
+    private String statusText() {
+        return lastError ? "OFFLINE"
+                : (fetching ? "..." : (cacheTime > 0 ? clockLabel(cacheTime) : ""));
+    }
+
+    private void drawStatus(Canvas c, int W, int H) {
+        String status = statusText();
+        if (status.isEmpty()) return;
+        Paint sp = Ui.text(8, lastError ? Ui.RED : Ui.DIM, null);
+        sp.setTextAlign(Paint.Align.RIGHT);
+        c.drawText(status, W - 18, H - 9, sp);
+    }
+
+    private void drawMain(Canvas c, int W, int H) {
+        drawTabs(c, W, 0);
 
         if (city != null) {
             String label = city.name
@@ -1020,16 +1156,93 @@ public class WeatherView extends View implements LocalApps.Local {
         else if (fetching) footer = "LOADING";
         else footer = "REFRESH";
         Ui.softkeyBar(c, W, H, footer, null);
+        drawStatus(c, W, H);
+    }
+
+    private void drawHourly(Canvas c, int W, int H) {
+        drawTabs(c, W, 1);
+
+        String cityLabel = city != null
+                ? city.name + (city.country.isEmpty() ? "" : ", " + city.country)
+                : "NO CITY";
+        Paint cp = Ui.text(11, Ui.DIM, null);
+        cp.setTextAlign(Paint.Align.CENTER);
+        c.drawText(fit(cp, cityLabel, W - 20), W / 2f, 41, cp);
+
+        int bottom = H - BAR_H;
+        int rows = hourlyRows();
+        if (forecast == null || forecast.hours.isEmpty()) {
+            Paint np = Ui.text(12, fetching ? Ui.DIM : Ui.FG, Ui.NDOT);
+            np.setTextAlign(Paint.Align.CENTER);
+            c.drawText(fetching ? "LOADING..." : "NO HOURLY DATA",
+                    W / 2f, 142, np);
+            if (!fetching) {
+                Paint hp = Ui.text(10, Ui.DIM, null);
+                hp.setTextAlign(Paint.Align.CENTER);
+                c.drawText(city == null ? "CENTER = CHOOSE CITY"
+                        : "CENTER = REFRESH", W / 2f, 167, hp);
+            }
+        } else {
+            Forecast f = forecast;
+            int start = hourlyStart(f);
+            int count = hourlyCount();
+            if (hourlySel >= count) hourlySel = Math.max(0, count - 1);
+            if (hourlySel < hourlyScroll) hourlyScroll = hourlySel;
+            else if (hourlySel >= hourlyScroll + rows) {
+                hourlyScroll = hourlySel - rows + 1;
+            }
+            int maxScroll = Math.max(0, count - rows);
+            if (hourlyScroll > maxScroll) hourlyScroll = maxScroll;
+            if (hourlyScroll < 0) hourlyScroll = 0;
+
+            for (int i = hourlyScroll; i < count && i < hourlyScroll + rows; i++) {
+                Hour h = f.hours.get(start + i);
+                float top = HOURLY_TOP + (i - hourlyScroll) * HOURLY_ROW_H;
+                boolean focused = (i == hourlySel);
+                if (focused) {
+                    Ui.dottedRect(c, new RectF(4, top + 1, W - 4,
+                            top + HOURLY_ROW_H - 1), Ui.RED);
+                } else if (i != hourlyScroll) {
+                    Ui.dottedLine(c, 8, top, W - 8, top, 0xFF333333);
+                }
+
+                String tl;
+                if (i == 0) {
+                    tl = "NOW";
+                } else if (h.time.length() >= 16) {
+                    tl = h.time.substring(11, 16);
+                } else {
+                    tl = h.time;
+                }
+                Paint tp = Ui.text(10, focused ? Ui.RED : Ui.FG, Ui.NDOT);
+                tp.setTextAlign(Paint.Align.LEFT);
+                c.drawText(tl, 10, top + 16, tp);
+
+                drawWeatherIcon(c, h.code, 62, top + HOURLY_ROW_H / 2f, 17);
+
+                Paint cond = Ui.text(10, Ui.FG, null);
+                cond.setTextAlign(Paint.Align.LEFT);
+                boolean hasRain = h.precip > 0;
+                c.drawText(fit(cond, conditionText(h.code), W - 10 - 42 - 78),
+                        78, top + (hasRain ? 12 : 17), cond);
+                if (hasRain) {
+                    Paint rp = Ui.text(8, Ui.DIM, null);
+                    rp.setTextAlign(Paint.Align.LEFT);
+                    c.drawText("RAIN " + h.precip + "%", 78, top + 23, rp);
+                }
+
+                Paint temp = Ui.text(11, Ui.FG, null);
+                temp.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(Math.round(h.temp) + "\u00B0",
+                        W - 10, top + 17, temp);
+            }
+        }
+        Ui.softkeyBar(c, W, H, fetching ? "LOADING" : "REFRESH", null);
+        drawStatus(c, W, H);
     }
 
     private void drawForecast(Canvas c, int W, int H) {
-        Paint th = Ui.text(14, Ui.FG, Ui.NDOT);
-        th.setTextAlign(Paint.Align.CENTER);
-        c.drawText("FORECAST", W / 2f, 20, th);
-        Paint at = Ui.text(7, Ui.DIM, null);
-        at.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("OPEN-METEO", W - 8, 20, at);
-        Ui.dottedLine(c, 6, 26, W - 6, 26, Ui.DIM);
+        drawTabs(c, W, 2);
 
         String cityLabel = city != null
                 ? city.name + (city.country.isEmpty() ? "" : ", " + city.country)
@@ -1086,6 +1299,7 @@ public class WeatherView extends View implements LocalApps.Local {
             }
         }
         Ui.softkeyBar(c, W, H, fetching ? "LOADING" : "REFRESH", null);
+        drawStatus(c, W, H);
     }
 
     private void drawCityResults(Canvas c, int W, int H) {
