@@ -311,7 +311,7 @@ public class CalculatorView extends View implements LocalApps.Local {
 
         // ---- inverted white display card, like the classic Nokia calculator
         int cardTop = 32;
-        int cardBottom = H - 72;
+        int cardBottom = H - 78;
         int cardLeft = 8;
         int cardRight = W - 8;
         c.drawRoundRect(new android.graphics.RectF(cardLeft, cardTop, cardRight, cardBottom),
@@ -373,15 +373,17 @@ public class CalculatorView extends View implements LocalApps.Local {
         c.drawText(m, textRight, cardBottom - 14, mp);
 
         // key legend between the card and the softkey bar
-        Paint hp = Ui.text(9, Ui.DIM, null);
+        Paint hp = Ui.text(13, 0xFFE0E0E0, null);
         hp.setTextAlign(Paint.Align.CENTER);
-        c.drawText("\u2191+  \u2193\u2212  \u2190\u00F7  \u2192\u00D7", W / 2f, cardBottom + 18, hp);
-        c.drawText("* \u232B   # .   OK = (hold clear)", W / 2f, cardBottom + 33, hp);
+        c.drawText("\u2191 +   \u2193 \u2212   \u2190 \u00F7   \u2192 \u00D7",
+                W / 2f, cardBottom + 20, hp);
+        c.drawText("* back   # .   OK = hold clear",
+                W / 2f, cardBottom + 40, hp);
 
         // softkey bar
         Ui.dottedLine(c, 6, H - 26, W - 6, H - 26, Ui.DIM);
         Ui.drawHamburger(c, 7, H - 20, Ui.fill(Ui.FG));
-        Paint sk = Ui.text(10, Ui.FG, Ui.NDOT);
+        Paint sk = Ui.text(12, Ui.FG, Ui.NDOT);
         sk.setTextAlign(Paint.Align.CENTER);
         c.drawText("EQUALS", W / 2f, H - 9, sk);
         Ui.drawChevronLeft(c, W - 10, H - 13, Ui.fill(Ui.FG));
