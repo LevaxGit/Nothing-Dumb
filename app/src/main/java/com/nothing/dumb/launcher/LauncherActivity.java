@@ -799,7 +799,14 @@ public class LauncherActivity extends Activity {
 
     private void closeSettings() {
         settingsView.close();
-        mode = Mode.MENU;
+        // Settings can be opened from the app menu (menu grid underneath)
+        // or from the control center (idle clock underneath, menu hidden).
+        // Return to whichever view is actually showing so keys match it.
+        if (menuView.getVisibility() == View.VISIBLE) {
+            mode = Mode.MENU;
+        } else {
+            showIdle();
+        }
     }
 
     /** Opens the paged tour; {@code back} is the mode to return to afterwards. */
