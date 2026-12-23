@@ -725,12 +725,15 @@ public class LauncherActivity extends Activity {
             case 0: return "Photo";
             case 1: return "Glyph fine";
             case 3: return "Glyph bold";
+            case 4: return "Glyph red";
+            case 5: return "Glyph inverted";
+            case 6: return "Glyph matrix";
             default: return "Glyph medium";
         }
     }
 
     private void cycleWallpaperStyle() {
-        int next = (SettingsStore.wallpaperStyle(this) + 1) % 4;
+        int next = (SettingsStore.wallpaperStyle(this) + 1) % 7;
         SettingsStore.setWallpaperStyle(this, next);
         if (SettingsStore.wallpaper(this) == 3 && Ui.hasCustomWallpaper(this)) {
             Ui.loadCustomWallpaper(this);

@@ -134,7 +134,7 @@
 - **Launcher Option Management:**
   - **Icon style:** Toggles between Monochrome (white outline dot matrix icons) and Original (full-color app icons).
   - **Icon pack:** Cycles through installed third-party icon packs or "None".
-  - **Wallpaper:** Cycles wallpaper themes (Black, Gray, Dot grid, Custom). A separate **Custom wallpaper** row opens the system image picker; the chosen picture is rotated per EXIF, center-cropped to the screen and saved inside the launcher so no storage permission is needed. A **Wallpaper style** setting switches the custom wallpaper between Glyph fine / Glyph medium / Glyph bold (white-on-black dot-matrix) and Photo, regenerating instantly from the saved crop. Also available from the app-menu context menu as "Custom wallpaper…".
+  - **Wallpaper:** Cycles wallpaper themes (Black, Gray, Dot grid, Custom). A separate **Custom wallpaper** row opens the system image picker; the chosen picture is rotated per EXIF, center-cropped to the screen and saved inside the launcher so no storage permission is needed. A **Wallpaper style** setting switches the custom wallpaper between Photo, Glyph fine, Glyph medium, Glyph bold, Glyph red (red dots on black), Glyph inverted (black dots on white) and Glyph matrix (white dots with red highlights), regenerating instantly from the saved crop. Also available from the app-menu context menu as "Custom wallpaper…".
   - **Grid style:** Toggles main app menu display mode between Grid (3x4) and List view.
   - **Screen time:** Toggles home screen daily app usage counter (prompts system Usage Access settings if permission needed).
   - **Typing language:** Toggles notes typing keyboard language between English (`abc`) and Russian (`рус`).

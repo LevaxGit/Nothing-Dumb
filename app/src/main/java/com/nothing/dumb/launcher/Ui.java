@@ -181,11 +181,12 @@ public final class Ui {
     }
 
     /**
-     * Converts an image into white dots on black: each grid cell gets a dot
+     * Converts an image into dots on a background: each grid cell gets a dot
      * whose radius tracks the cell's (auto-contrasted) brightness.
+     * Styles: 1 = fine, 2 = medium, 3 = bold, 4 = red, 5 = inverted,
+     * 6 = matrix (white with red highlights).
      */
     private static Bitmap glyphize(Bitmap src, int w, int h, int style) {
-        // style: 1 = fine, 2 = medium, 3 = bold
         final int cell;
         final float maxRadius;
         final float gamma;
@@ -195,6 +196,19 @@ public final class Ui {
             cell = 10; maxRadius = 4.0f; gamma = 0.8f;
         } else {
             cell = 6; maxRadius = 2.35f; gamma = 0.85f;
+        }
+        final boolean matrix = style == 6;
+        final int dotColor;
+        final int bgColor;
+        if (style == 5) {
+            dotColor = BG;
+            bgColor = FG;
+        } else if (style == 4) {
+            dotColor = RED;
+            bgColor = BG;
+        } else {
+            dotColor = FG;
+            bgColor = BG;
         }
         int cols = Math.max(1, w / cell);
         int rows = Math.max(1, h / cell);
@@ -217,19 +231,21 @@ public final class Ui {
 
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
-        c.drawColor(BG);
-        Paint p = fill(FG);
+        c.drawColor(bgColor);
+        Paint p = fill(dotColor);
+        Paint red = matrix ? fill(RED) : p;
         float range = max - min;
         float offX = (w - cols * cell) / 2f;
         float offY = (h - rows * cell) / 2f;
         for (int y = 0; y < rows; y++) {
             for (int x = 0; x < cols; x++) {
-                float l = (lum[y * cols + x] - min) / (range > 0.04f ? range : 1f);
-                l = (float) Math.pow(l, gamma);
+                float raw = (lum[y * cols + x] - min) / (range > 0.04f ? range : 1f);
+                float l = (float) Math.pow(raw, gamma);
                 if (l < 0.06f) continue;
                 float cx = offX + x * cell + cell / 2f;
                 float cy = offY + y * cell + cell / 2f;
-                c.drawCircle(cx, cy, maxRadius * l, p);
+                c.drawCircle(cx, cy, maxRadius * l,
+                        (matrix && raw >= 0.82f) ? red : p);
             }
         }
         return out;

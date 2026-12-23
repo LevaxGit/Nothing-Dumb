@@ -23,7 +23,7 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 - **Reorder apps** — pick up an icon, drop it anywhere; order persists
 - **Icon packs** — supports Play Store icon packs (Whicons, Minma, Delta…) via `appfilter.xml`
 - **Icon styles** — built-in white monochrome rendering, or original colors
-- **Wallpapers** — Black / Gray / Dot grid / custom image from gallery (Glyph fine/medium/bold or Photo)
+- **Wallpapers** — Black / Gray / Dot grid / custom image from gallery (Photo, Glyph fine/medium/bold/red/inverted/matrix)
 - **Settings page** — everything configurable on-device with the keypad
 - **Mini apps** — Tasks checklist with timed reminder notifications (offline, multi-tap keypad entry) and Weather (Open-Meteo forecast with manual city search, °C, cached offline)
 
