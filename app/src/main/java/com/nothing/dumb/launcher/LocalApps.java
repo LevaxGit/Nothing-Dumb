@@ -50,8 +50,8 @@ public final class LocalApps {
     }
 
     private static final String[] PIN_ORDER = {
-            CALCULATOR, NOTES, TASKS, WEATHER, SNAKE, MUSIC, CONTACTS, CALLLOG,
-            PHOTOS, VIDEO, CLOCK};
+            CALLLOG, CONTACTS, CLOCK, PHOTOS, MUSIC, NOTES,
+            VIDEO, WEATHER, CALCULATOR, TASKS, SNAKE};
 
     /** Fixed pinned-grid position of a built-in (999 for unknown). */
     public static int orderIndex(String pkg) {
