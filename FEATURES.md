@@ -112,7 +112,7 @@
   - City search: tap runs the search; hold inserts a space.
   - City results: picks the focused city.
 - `MENU (Left Softkey)`:
-  - Main: with a city set, switches to the 7-day forecast tab; without a city, opens options (Set city / Exit).
+  - Main: opens options (Change city / Refresh / Exit when a city is set; Set city / Exit otherwise).
   - Hourly / Forecast: opens options (Change city / Refresh / Back / Exit).
   - City search: backspace (hold repeats).
   - City results: opens options (Search again / Exit).

@@ -33,7 +33,7 @@ import java.util.TimeZone;
  * Built-in weather app using Open-Meteo (no API key, manual city choice):
  *   tabs: NOW / HOURLY / 7 DAYS switched with left/right; city search has its
  *         own screens.
- *   main: current conditions + next 3 days; center = refresh; menu = 7 days;
+ *   main: current conditions + next 3 days; center = refresh; menu = options;
  *         back = exit
  *   hourly: next 24 hours, up/down selects; center = refresh;
  *         menu = options; back = now
@@ -750,7 +750,7 @@ public class WeatherView extends View implements LocalApps.Local {
             menu.open(java.util.Arrays.asList("Set city", "Exit"));
             invalidate();
         } else {
-            screen = SCREEN_FORECAST;
+            menu.open(java.util.Arrays.asList("Change city", "Refresh", "Exit"));
             invalidate();
         }
     }
