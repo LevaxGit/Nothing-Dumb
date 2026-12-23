@@ -8,7 +8,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
@@ -169,14 +168,14 @@ public class PhotosView extends View implements LocalApps.Local, LocalApps.Local
                     invalidate();
                     return true;
                 case KeyEvent.KEYCODE_STAR:
-                    // Zoom in 5%
-                    zoomLevel = Math.min(8.0f, zoomLevel * 1.05f);
+                    // Zoom in 25% relative to fit
+                    zoomLevel = Math.min(8.0f, zoomLevel * 1.25f);
                     clampPan();
                     invalidate();
                     return true;
                 case KeyEvent.KEYCODE_POUND:
-                    // Zoom out 5%
-                    zoomLevel = zoomLevel / 1.05f;
+                    // Zoom out 25% relative to fit
+                    zoomLevel = zoomLevel / 1.25f;
                     if (zoomLevel <= 1.0f) {
                         zoomLevel = 1.0f;
                         panX = 0; panY = 0;
@@ -259,14 +258,23 @@ public class PhotosView extends View implements LocalApps.Local, LocalApps.Local
         invalidate();
     }
 
+    /** Fit-to-screen scale of the full bitmap for the current view size. */
+    private float fitScale(int W, int H) {
+        if (fullBmp == null || W <= 0 || H <= 0) return 1f;
+        return Math.min(W / (float) fullBmp.getWidth(),
+                H / (float) fullBmp.getHeight());
+    }
+
     private void clampPan() {
-        if (fullBmp == null) { panX = 0; panY = 0; return; }
-        int scaledW = (int) (fullBmp.getWidth() * zoomLevel);
-        int scaledH = (int) (fullBmp.getHeight() * zoomLevel);
-        int maxX = Math.max(0, scaledW - getWidth());
-        int maxY = Math.max(0, scaledH - getHeight());
-        panX = Math.max(0, Math.min(maxX, panX));
-        panY = Math.max(0, Math.min(maxY, panY));
+        int W = getWidth(), H = getHeight();
+        if (fullBmp == null || W <= 0 || H <= 0) { panX = 0; panY = 0; return; }
+        float fit = fitScale(W, H);
+        float scaledW = fullBmp.getWidth() * fit * zoomLevel;
+        float scaledH = fullBmp.getHeight() * fit * zoomLevel;
+        float maxX = Math.max(0f, (scaledW - W) / 2f);
+        float maxY = Math.max(0f, (scaledH - H) / 2f);
+        panX = Math.round(Math.max(-maxX, Math.min(maxX, panX)));
+        panY = Math.round(Math.max(-maxY, Math.min(maxY, panY)));
     }
 
     private static Bitmap decode(String path, int maxW, int maxH) {
@@ -372,24 +380,14 @@ public class PhotosView extends View implements LocalApps.Local, LocalApps.Local
     private void drawFull(Canvas c, int W, int H) {
         if (fullBmp != null) {
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-            
-            if (zoomLevel > 1.0f) {
-                // Zoomed mode: map screen window back to bitmap coords
-                float inv = 1.0f / zoomLevel;
-                int sx = Math.max(0, Math.min((int) (panX * inv), fullBmp.getWidth() - 1));
-                int sy = Math.max(0, Math.min((int) (panY * inv), fullBmp.getHeight() - 1));
-                int ex = Math.max(sx + 1, Math.min((int) ((panX + W) * inv), fullBmp.getWidth()));
-                int ey = Math.max(sy + 1, Math.min((int) ((panY + H) * inv), fullBmp.getHeight()));
-                c.drawBitmap(fullBmp, new Rect(sx, sy, ex, ey), new Rect(0, 0, W, H), p);
-            } else {
-                // Fit mode: actually scale the bitmap to fit the screen
-                float scale = Math.min(W / (float) fullBmp.getWidth(), H / (float) fullBmp.getHeight());
-                int w = Math.round(fullBmp.getWidth() * scale);
-                int h = Math.round(fullBmp.getHeight() * scale);
-                int left = (W - w) / 2;
-                int top = (H - h) / 2;
-                c.drawBitmap(fullBmp, null, new Rect(left, top, left + w, top + h), p);
-            }
+            // zoomLevel is relative to fit: 1.0 = whole image fits screen
+            float fit = fitScale(W, H);
+            float dw = fullBmp.getWidth() * fit * zoomLevel;
+            float dh = fullBmp.getHeight() * fit * zoomLevel;
+            float left = (W - dw) / 2f - panX;
+            float top = (H - dh) / 2f - panY;
+            c.drawBitmap(fullBmp, null,
+                    new android.graphics.RectF(left, top, left + dw, top + dh), p);
         } else if (loading) {
             Paint d = Ui.text(12, Ui.DIM, Ui.NDOT);
             d.setTextAlign(Paint.Align.CENTER);
