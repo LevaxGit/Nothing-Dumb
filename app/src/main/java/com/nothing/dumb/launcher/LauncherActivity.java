@@ -720,6 +720,27 @@ public class LauncherActivity extends Activity {
         Toast.makeText(this, wallpaperLabel(), Toast.LENGTH_SHORT).show();
     }
 
+    private String wallpaperStyleLabel() {
+        switch (SettingsStore.wallpaperStyle(this)) {
+            case 0: return "Photo";
+            case 1: return "Glyph fine";
+            case 3: return "Glyph bold";
+            default: return "Glyph medium";
+        }
+    }
+
+    private void cycleWallpaperStyle() {
+        int next = (SettingsStore.wallpaperStyle(this) + 1) % 4;
+        SettingsStore.setWallpaperStyle(this, next);
+        if (SettingsStore.wallpaper(this) == 3 && Ui.hasCustomWallpaper(this)) {
+            Ui.loadCustomWallpaper(this);
+            Ui.setWallpaper(3);
+        }
+        refreshWallpaperViews();
+        Toast.makeText(this, "Wallpaper style: " + wallpaperStyleLabel(),
+                Toast.LENGTH_SHORT).show();
+    }
+
     private void refreshWallpaperViews() {
         idleView.invalidate();
         menuView.invalidate();
@@ -823,6 +844,7 @@ public class LauncherActivity extends Activity {
                         : (w == 3) ? "Custom" : "Black"});
         items.add(new String[]{"Custom wallpaper",
                 Ui.hasCustomWallpaper(this) ? "Change" : "Pick image"});
+        items.add(new String[]{"Wallpaper style", wallpaperStyleLabel()});
         items.add(new String[]{"Grid style", SettingsStore.listView(this) ? "List" : "Grid"});
         boolean stOn = SettingsStore.screenTime(this);
         items.add(new String[]{"Screen time",
@@ -915,16 +937,19 @@ public class LauncherActivity extends Activity {
             case 3: // Custom wallpaper
                 pickCustomWallpaper();
                 break;
-            case 4: // Grid style
+            case 4: // Wallpaper style
+                cycleWallpaperStyle();
+                break;
+            case 5: // Grid style
                 cycleGridStyle();
                 break;
-            case 5: // Screen time
+            case 6: // Screen time
                 toggleScreenTime();
                 break;
-            case 6: // Typing language
+            case 7: // Typing language
                 cycleTypingLanguage();
                 break;
-            case 7: // Notifications
+            case 8: // Notifications
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -932,38 +957,38 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 8: // Set as home
+            case 9: // Set as home
                 requestDefaultHome();
                 break;
-            case 9: // Dumb mode
+            case 10: // Dumb mode
                 toggleDumbMode();
                 break;
-            case 10: // Hidden apps
+            case 11: // Hidden apps
                 openHiddenContext();
                 break;
-            case 11: // T9 search
+            case 12: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 12: // Left shortcut
+            case 13: // Left shortcut
                 openIdleShortcutPicker(0);
                 return;
-            case 13: // Right shortcut
+            case 14: // Right shortcut
                 openIdleShortcutPicker(1);
                 return;
-            case 14: // Refresh apps
+            case 15: // Refresh apps
                 loadApps();
                 findIconPacks();
                 Toast.makeText(this, "Apps refreshed", Toast.LENGTH_SHORT).show();
                 break;
-            case 15: // Reset settings
+            case 16: // Reset settings
                 resetSettings();
                 break;
-            case 16: // Intro
+            case 17: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
-            case 17: // About
+            case 18: // About
                 Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
                 break;
             default:

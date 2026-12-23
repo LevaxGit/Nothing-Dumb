@@ -22,6 +22,7 @@ public final class SettingsStore {
     private static final String KEY_LISTVIEW = "grid_list_view";
     private static final String KEY_SCREEN_TIME = "screen_time";
     private static final String KEY_SNAKE_HIGH = "snake_high";
+    private static final String KEY_WALLPAPER_STYLE = "wallpaper_style";
     private static final String KEY_TYPING_LANG = "typing_language";
     private static final String KEY_MUSIC_SORT = "music_sort";
     private static final String KEY_ADDED_SOURCES = "music_added_sources";
@@ -60,6 +61,15 @@ public final class SettingsStore {
 
     public static void setWallpaper(Context c, int id) {
         prefs(c).edit().putInt(KEY_WALLPAPER, id).apply();
+    }
+
+    /** Custom wallpaper style: 0 = photo, 1 = glyph fine, 2 = medium, 3 = bold. */
+    public static int wallpaperStyle(Context c) {
+        return prefs(c).getInt(KEY_WALLPAPER_STYLE, 2);
+    }
+
+    public static void setWallpaperStyle(Context c, int style) {
+        prefs(c).edit().putInt(KEY_WALLPAPER_STYLE, style).apply();
     }
 
     /** Package name of the selected icon pack, or "" for none. */

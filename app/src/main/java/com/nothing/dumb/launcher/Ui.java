@@ -34,7 +34,8 @@ public final class Ui {
 
     // ---- wallpaper ---------------------------------------------------------
 
-    private static final String CUSTOM_FILE = "custom_wallpaper.png";
+    private static final String CUSTOM_FILE = "custom_wallpaper_src.png";
+    private static final String LEGACY_CUSTOM_FILE = "custom_wallpaper.png";
     private static int wallpaper = 0;
     private static Bitmap customBmp;
     private static Bitmap bgCache;
@@ -49,20 +50,37 @@ public final class Ui {
         return new File(c.getFilesDir(), CUSTOM_FILE);
     }
 
-    public static boolean hasCustomWallpaper(Context c) {
-        File f = customFile(c);
-        return f.exists() && f.length() > 0;
+    private static File legacyCustomFile(Context c) {
+        return new File(c.getFilesDir(), LEGACY_CUSTOM_FILE);
     }
 
-    /** Loads the saved custom wallpaper image into memory. */
+    public static boolean hasCustomWallpaper(Context c) {
+        File f = customFile(c);
+        if (f.exists() && f.length() > 0) return true;
+        File old = legacyCustomFile(c);
+        return old.exists() && old.length() > 0;
+    }
+
+    /** Loads the saved custom wallpaper and applies the current style. */
     public static void loadCustomWallpaper(Context c) {
         customBmp = null;
         bgCache = null;
         File f = customFile(c);
+        if (!f.exists()) f = legacyCustomFile(c);
         if (!f.exists()) return;
+        Bitmap src;
         try {
-            customBmp = BitmapFactory.decodeFile(f.getAbsolutePath());
-        } catch (Exception ignored) {
+            src = BitmapFactory.decodeFile(f.getAbsolutePath());
+        } catch (Exception e) {
+            return;
+        }
+        if (src == null) return;
+        int style = SettingsStore.wallpaperStyle(c);
+        if (style == 0) {
+            customBmp = src;
+        } else {
+            customBmp = glyphize(src, src.getWidth(), src.getHeight(), style);
+            src.recycle();
         }
     }
 
@@ -71,6 +89,8 @@ public final class Ui {
         bgCache = null;
         File f = customFile(c);
         if (f.exists()) f.delete();
+        File old = legacyCustomFile(c);
+        if (old.exists()) old.delete();
     }
 
     /**
@@ -138,11 +158,6 @@ public final class Ui {
             canvas.drawBitmap(b, null, new RectF(left, top, left + dw, top + dh), p);
             b.recycle();
 
-            // Render in the Nothing dot-matrix "glyph" style.
-            Bitmap glyphed = glyphize(out, tw, th);
-            out.recycle();
-            out = glyphed;
-
             File dir = c.getFilesDir();
             File tmp = new File(dir, CUSTOM_FILE + ".tmp");
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
@@ -169,8 +184,18 @@ public final class Ui {
      * Converts an image into white dots on black: each grid cell gets a dot
      * whose radius tracks the cell's (auto-contrasted) brightness.
      */
-    private static Bitmap glyphize(Bitmap src, int w, int h) {
-        final int cell = 6;
+    private static Bitmap glyphize(Bitmap src, int w, int h, int style) {
+        // style: 1 = fine, 2 = medium, 3 = bold
+        final int cell;
+        final float maxRadius;
+        final float gamma;
+        if (style == 1) {
+            cell = 4; maxRadius = 1.55f; gamma = 0.9f;
+        } else if (style == 3) {
+            cell = 10; maxRadius = 4.0f; gamma = 0.8f;
+        } else {
+            cell = 6; maxRadius = 2.35f; gamma = 0.85f;
+        }
         int cols = Math.max(1, w / cell);
         int rows = Math.max(1, h / cell);
         Bitmap small = Bitmap.createScaledBitmap(src, cols, rows, true);
@@ -200,11 +225,11 @@ public final class Ui {
         for (int y = 0; y < rows; y++) {
             for (int x = 0; x < cols; x++) {
                 float l = (lum[y * cols + x] - min) / (range > 0.04f ? range : 1f);
-                l = (float) Math.pow(l, 0.85);
+                l = (float) Math.pow(l, gamma);
                 if (l < 0.06f) continue;
                 float cx = offX + x * cell + cell / 2f;
                 float cy = offY + y * cell + cell / 2f;
-                c.drawCircle(cx, cy, 2.35f * l, p);
+                c.drawCircle(cx, cy, maxRadius * l, p);
             }
         }
         return out;
