@@ -85,12 +85,11 @@ The launcher collects nothing: no accounts, analytics, or tracking. Internet acc
 
 ## Roadmap
 
-- [ ] Speed dial on digits 2–9
-- [ ] Long-press actions
+- [ ] Keypad lock
 - [ ] Key-repeat acceleration
-- [ ] Favorites / pinned apps
-- [ ] "Dumb mode" — one-tile switch that greys out distraction apps
+- [ ] Touch controls for built-in mini apps
 - [ ] More wallpapers + accent color options
+- [ ] Optional light theme
 
 ## Built with AI (vibecoded) 🤖
 

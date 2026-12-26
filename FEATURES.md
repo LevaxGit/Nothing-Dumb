@@ -170,7 +170,7 @@ Touch is a complementary input layer on the core launcher screens; every action 
   - **Hidden apps:** Opens unhide picker to manage and restore hidden apps.
   - **T9 search:** Opens T9 app search directly.
   - **Reset settings:** Wipes saved settings (order, wallpaper, icon pack, style) back to default defaults.
-  - **About:** Displays launcher version info (`v0.2`).
+  - **About:** Displays launcher version info (`v0.3`).
 
 ### Keys used
 - `UP / DOWN`: Scrolls focus up and down through the settings list with automatic scrolling.

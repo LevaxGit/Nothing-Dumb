@@ -19,8 +19,8 @@ android {
         // Kept at the phone's own level (Android 8.1 = API 27): avoids background
         // execution restrictions and adaptive-icon requirements on this device.
         targetSdk 27
-        versionCode 2
-        versionName "0.2"
+        versionCode 3
+        versionName "0.3"
     }
 
     // ---- Release signing key ----

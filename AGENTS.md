@@ -14,7 +14,7 @@ Personal project by the owner, to be shared publicly on Reddit (r/dumbphones). T
 - Gradle wrapper 8.13. Build: `./gradlew assembleDebug`
 - Install: `adb install -r app/build/outputs/apk/debug/app-debug.apk`
   If it fails with INSTALL_FAILED_UPDATE_INCOMPATIBLE, the phone has a build signed with a different debug key: `adb uninstall com.nothing.dumb.launcher` first (this deletes the app's data on the phone, which is fine on test phones).
-- Debug builds are signed with `~/.android/debug.keystore`. There is no release signing yet.
+- Debug builds are signed with `~/.android/debug.keystore`. Release builds are signed with `keystore.properties` (gitignored, must be present locally).
 
 ## Target devices
 - Main phone: Uzbek-branded Android 8.1 feature phone (model TODO).

@@ -1032,7 +1032,7 @@ public class LauncherActivity extends Activity {
                 openIntro(Mode.MENU);
                 return;
             case 19: // About
-                Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Nothing Dumb v0.3", Toast.LENGTH_SHORT).show();
                 break;
             default:
                 break;
