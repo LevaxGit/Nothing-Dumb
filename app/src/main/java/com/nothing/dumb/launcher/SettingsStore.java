@@ -27,6 +27,12 @@ public final class SettingsStore {
     private static final String KEY_MUSIC_SORT = "music_sort";
     private static final String KEY_ADDED_SOURCES = "music_added_sources";
     private static final String KEY_INTRO_SEEN = "intro_seen";
+    private static final String KEY_NAV_MODE = "nav_mode";
+
+    /** Navigation mode: keys only, keys + touch, or touch only (except mini apps). */
+    public static final int NAV_DPAD = 0;
+    public static final int NAV_HYBRID = 1;
+    public static final int NAV_TOUCH = 2;
 
     private SettingsStore() {
     }
@@ -88,6 +94,15 @@ public final class SettingsStore {
 
     public static void setIntroSeen(Context c, boolean seen) {
         prefs(c).edit().putBoolean(KEY_INTRO_SEEN, seen).apply();
+    }
+
+    /** Navigation mode: NAV_DPAD, NAV_HYBRID (default), or NAV_TOUCH. */
+    public static int navMode(Context c) {
+        return prefs(c).getInt(KEY_NAV_MODE, NAV_HYBRID);
+    }
+
+    public static void setNavMode(Context c, int mode) {
+        prefs(c).edit().putInt(KEY_NAV_MODE, mode).apply();
     }
 
     /** Wipes every saved launcher setting (order, pack, wallpaper, style). */

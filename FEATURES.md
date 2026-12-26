@@ -1,6 +1,12 @@
 # Features
 
-## Touch input (optional)
+## Navigation modes
+
+The launcher supports three selectable navigation modes, set from **Settings → Navigation mode**:
+
+- **Hybrid** (default): D-pad/softkeys and touch both work together.
+- **D-Pad**: all screen touches are ignored; navigation is keypad-only.
+- **Touch**: launcher keys (D-pad, OK/Enter, softkeys, dial, digits) are ignored on launcher screens and navigation is touch-only. Built-in mini apps stay keypad-driven, so their keys still work while a mini app is open.
 
 Touch is a complementary input layer on the core launcher screens; every action still has a keypad equivalent. Built-in mini apps (Calculator, Notes, Weather, etc.) remain keypad-driven for now.
 
@@ -14,7 +20,7 @@ Touch is a complementary input layer on the core launcher screens; every action 
 - **Intro:** Swipe left/right or tap to change pages; tap a permission row to request it; tap `SKIP` / `DONE` / back areas on the softkey bar.
 
 ### Keys used
-- Touch gestures are optional and never replace or block the D-pad/softkey key map on the screens below.
+- Navigation mode is set by tapping/selecting the **Navigation mode** row (cycles Hybrid → D-Pad → Touch). Touch gestures are optional and never replace or block the D-pad/softkey key map on the screens below in Hybrid/D-Pad modes.
 
 ## Home screen
 
@@ -155,6 +161,7 @@ Touch is a complementary input layer on the core launcher screens; every action 
   - **Icon pack:** Cycles through installed third-party icon packs or "None".
   - **Wallpaper:** Cycles wallpaper themes (Black, Gray, Dot grid, Custom). A separate **Custom wallpaper** row opens the system image picker; the chosen picture is rotated per EXIF, center-cropped to the screen and saved inside the launcher so no storage permission is needed. A **Wallpaper style** setting switches the custom wallpaper between Photo, Glyph fine, Glyph medium, Glyph bold, Glyph red (red dots on black), Glyph inverted (black dots on white) and Glyph matrix (white dots with red highlights), regenerating instantly from the saved crop. Also available from the app-menu context menu as "Custom wallpaper…".
   - **Grid style:** Toggles main app menu display mode between Grid (3x4) and List view.
+  - **Navigation mode:** Cycles input mode between Hybrid (both keys and touch, default), D-Pad (touch ignored) and Touch (launcher keys ignored; mini apps keep keypad controls).
   - **Screen time:** Toggles home screen daily app usage counter (prompts system Usage Access settings if permission needed).
   - **Typing language:** Toggles notes typing keyboard language between English (`abc`) and Russian (`рус`).
   - **Notifications:** Displays notification listener status or opens system permission settings.

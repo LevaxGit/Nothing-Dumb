@@ -25,6 +25,7 @@ import android.telephony.ServiceState;
 import android.telephony.SignalStrength;
 import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
@@ -884,6 +885,7 @@ public class LauncherActivity extends Activity {
                 Ui.hasCustomWallpaper(this) ? "Change" : "Pick image"});
         items.add(new String[]{"Wallpaper style", wallpaperStyleLabel()});
         items.add(new String[]{"Grid style", SettingsStore.listView(this) ? "List" : "Grid"});
+        items.add(new String[]{"Navigation mode", navModeLabel()});
         boolean stOn = SettingsStore.screenTime(this);
         items.add(new String[]{"Screen time",
                 stOn ? (usageAccessGranted() ? "On" : "Pending") : "Off"});
@@ -981,13 +983,16 @@ public class LauncherActivity extends Activity {
             case 5: // Grid style
                 cycleGridStyle();
                 break;
-            case 6: // Screen time
+            case 6: // Navigation mode
+                cycleNavMode();
+                break;
+            case 7: // Screen time
                 toggleScreenTime();
                 break;
-            case 7: // Typing language
+            case 8: // Typing language
                 cycleTypingLanguage();
                 break;
-            case 8: // Notifications
+            case 9: // Notifications
                 if (notifAccessGranted()) {
                     Toast.makeText(this, "Notifications: On", Toast.LENGTH_SHORT).show();
                 } else {
@@ -995,44 +1000,62 @@ public class LauncherActivity extends Activity {
                             Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }
                 break;
-            case 9: // Set as home
+            case 10: // Set as home
                 requestDefaultHome();
                 break;
-            case 10: // Dumb mode
+            case 11: // Dumb mode
                 toggleDumbMode();
                 break;
-            case 11: // Hidden apps
+            case 12: // Hidden apps
                 openHiddenContext();
                 break;
-            case 12: // T9 search
+            case 13: // T9 search
                 closeSettings();
                 openT9();
                 return;
-            case 13: // Left shortcut
+            case 14: // Left shortcut
                 openIdleShortcutPicker(0);
                 return;
-            case 14: // Right shortcut
+            case 15: // Right shortcut
                 openIdleShortcutPicker(1);
                 return;
-            case 15: // Refresh apps
+            case 16: // Refresh apps
                 loadApps();
                 findIconPacks();
                 Toast.makeText(this, "Apps refreshed", Toast.LENGTH_SHORT).show();
                 break;
-            case 16: // Reset settings
+            case 17: // Reset settings
                 resetSettings();
                 break;
-            case 17: // Intro
+            case 18: // Intro
                 closeSettings();
                 openIntro(Mode.MENU);
                 return;
-            case 18: // About
+            case 19: // About
                 Toast.makeText(this, "Nothing Dumb v0.2", Toast.LENGTH_SHORT).show();
                 break;
             default:
                 break;
         }
         settingsView.refresh(buildSettingsItems());
+    }
+
+    private String navModeLabel() {
+        int m = SettingsStore.navMode(this);
+        if (m == SettingsStore.NAV_DPAD) return "D-Pad";
+        if (m == SettingsStore.NAV_TOUCH) return "Touch";
+        return "Hybrid";
+    }
+
+    private void cycleNavMode() {
+        int m = SettingsStore.navMode(this);
+        int next = (m == SettingsStore.NAV_HYBRID) ? SettingsStore.NAV_DPAD
+                : (m == SettingsStore.NAV_DPAD) ? SettingsStore.NAV_TOUCH
+                : SettingsStore.NAV_HYBRID;
+        SettingsStore.setNavMode(this, next);
+        String label = next == SettingsStore.NAV_DPAD ? "D-Pad"
+                : next == SettingsStore.NAV_TOUCH ? "Touch" : "Hybrid";
+        Toast.makeText(this, "Navigation: " + label, Toast.LENGTH_SHORT).show();
     }
 
     private void resetSettings() {
@@ -1724,10 +1747,43 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    // ---------------------------------------------------------------- input
+
+    /**
+     * Navigation modes: D-Pad swallows all touches, Touch ignores launcher
+     * keys (built-in mini apps still need their keypad), Hybrid allows both.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (SettingsStore.navMode(this) == SettingsStore.NAV_DPAD) {
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private boolean keysDisabledForTouchMode() {
+        return SettingsStore.navMode(this) == SettingsStore.NAV_TOUCH
+                && mode != Mode.LOCAL;
+    }
+
+    private static boolean isLauncherKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_DPAD_UP
+                || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_MENU
+                || keyCode == KeyEvent.KEYCODE_BACK
+                || keyCode == KeyEvent.KEYCODE_CALL
+                || (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9);
+    }
+
     // ---------------------------------------------------------------- keys
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keysDisabledForTouchMode() && isLauncherKey(keyCode)) return true;
         boolean center = isCenterKey(keyCode);
         // overlays must not act on the center key's auto-repeats: one hold
         // would otherwise fire a select per repeat (e.g. unhide a whole
@@ -1870,6 +1926,11 @@ public class LauncherActivity extends Activity {
     /** Center-key release: short press vs. long-press action (tracked in onKeyDown). */
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keysDisabledForTouchMode() && isLauncherKey(keyCode)) {
+            suppressCenterUp = false;
+            centerLong = false;
+            return true;
+        }
         // a press consumed by an overlay must be swallowed even if that
         // press launched us into a local app (mode changed in between)
         if (suppressCenterUp) {

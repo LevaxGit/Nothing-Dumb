@@ -27,6 +27,7 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 - **Settings page** — everything configurable on-device with the keypad
 - **Mini apps** — Tasks checklist with timed reminder notifications (offline, multi-tap keypad entry) and Weather (Open-Meteo forecast with manual city search, hourly and 7-day views, °C, cached offline)
 - **Optional touch** — on touchscreen feature phones, tap tiles, apps, rows and softkeys, swipe pages, and drag-scroll lists; keypad controls still work unchanged
+- **Navigation modes** — choose Hybrid (keys + touch, default), D-Pad only, or Touch only in Settings
 
 ## Screens
 
