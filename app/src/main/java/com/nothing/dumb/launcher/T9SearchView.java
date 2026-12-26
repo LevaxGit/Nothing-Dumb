@@ -171,6 +171,7 @@ public class T9SearchView extends View {
             none.setTextAlign(Paint.Align.CENTER);
             c.drawText("NO MATCH", W / 2f, LIST_TOP + 40, none);
         } else {
+            boolean mono = SettingsStore.monochromeIcons(getContext());
             int vis = visibleRows();
             for (int i = 0; i < vis && scroll + i < results.size(); i++) {
                 AppInfo a = results.get(scroll + i);
@@ -180,8 +181,17 @@ public class T9SearchView extends View {
                     c.drawRect(6, y, W - 6, y + ROW_H, Ui.fill(Ui.FG));
                 }
                 if (a.monoIcon != null) {
+                    // On the focused white row, monochrome white glyphs would
+                    // disappear; tint them dark like the app-menu list does.
+                    if (mono && focused) {
+                        iconPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                                Ui.BG, android.graphics.PorterDuff.Mode.SRC_IN));
+                    } else {
+                        iconPaint.setColorFilter(null);
+                    }
                     c.drawBitmap(a.monoIcon, null,
                             new RectF(14, y + 3, 34, y + 23), iconPaint);
+                    iconPaint.setColorFilter(null);
                 }
                 Paint tp = Ui.text(12, focused ? Ui.BG : Ui.FG, null);
                 tp.setTextAlign(Paint.Align.LEFT);
