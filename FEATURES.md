@@ -1,5 +1,21 @@
 # Features
 
+## Touch input (optional)
+
+Touch is a complementary input layer on the core launcher screens; every action still has a keypad equivalent. Built-in mini apps (Calculator, Notes, Weather, etc.) remain keypad-driven for now.
+
+### What it can do
+- **Home:** Tap the screen or center softkey area to open the App Menu; tap the top status area or left softkey area for Notification Center. Swipe up for the App Menu, swipe down for Notification Center.
+- **App menu / folder / list:** Tap an app icon or list row to launch it (or pick/drop in reorder mode); tap `MENU` area for Context Menu, tap `BACK` area to go back. Swipe left/right to change grid pages (or jump list pages); drag vertically to scroll lists.
+- **Context menu:** Tap an item to select it; tap outside the panel to dismiss; drag inside a long panel to scroll.
+- **T9 search:** Tap a result to launch it; drag to scroll results; tap the bottom-left area to backspace (or dismiss when empty), bottom-right to close, bottom-center to launch the selected result.
+- **Notification center:** Tap a quick tile to toggle it, tap `CLEAR ALL` to clear notifications, tap a card to open its app; drag cards to scroll; tap the bottom-right back area to close.
+- **Settings:** Tap a row to select/change it; drag to scroll; tap the bottom-right back area to exit.
+- **Intro:** Swipe left/right or tap to change pages; tap a permission row to request it; tap `SKIP` / `DONE` / back areas on the softkey bar.
+
+### Keys used
+- Touch gestures are optional and never replace or block the D-pad/softkey key map on the screens below.
+
 ## Home screen
 
 ### What it can do

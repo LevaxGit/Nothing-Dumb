@@ -202,10 +202,38 @@ public class LauncherActivity extends Activity {
         videoListView.setOnClose(close);
         clockView.setOnClose(close);
 
+        idleView.setCallbacks(new IdleView.Callbacks() {
+            @Override
+            public void onOpenMenu() {
+                if (mode == Mode.IDLE) showMenu();
+            }
+
+            @Override
+            public void onOpenNotif() {
+                if (mode == Mode.IDLE) openNotificationCenter();
+            }
+        });
         menuView.setCallbacks(new MenuView.Callbacks() {
             @Override
             public void onLaunch(AppInfo app) {
                 launchApp(app);
+            }
+
+            @Override
+            public void onOpenContext() {
+                if (mode == Mode.MENU) openGlobalContext();
+            }
+
+            @Override
+            public void onBack() {
+                if (mode != Mode.MENU) return;
+                if (menuView.isReorder()) {
+                    menuView.exitReorder();
+                } else if (menuView.isInFolder()) {
+                    menuView.exitFolder();
+                } else {
+                    showIdle();
+                }
             }
 
             @Override

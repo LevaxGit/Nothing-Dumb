@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.Collections;
@@ -20,6 +21,10 @@ public class MenuView extends View {
         void onLaunch(AppInfo app);
 
         void onOrderChanged();
+
+        void onOpenContext();
+
+        void onBack();
     }
 
     private static final int COLS = 3, ROWS = 4;
@@ -43,6 +48,12 @@ public class MenuView extends View {
     // reorder mode state
     private boolean reorder = false;
     private int carryIdx = -1;
+
+    // touch state
+    private static final float TAP_SLOP = 14f;
+    private float downX, downY;
+    private int touchStartScroll = 0;
+    private boolean dragged = false;
 
     public MenuView(Context c) {
         this(c, null);
@@ -236,6 +247,117 @@ public class MenuView extends View {
         if (focusValid() && callbacks != null) {
             callbacks.onLaunch(current().get(focusIndex()));
         }
+    }
+
+    // ---------------------------------------------------------------- touch
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int W = getWidth();
+        int H = getHeight();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                touchStartScroll = listScroll;
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                if (Math.abs(dx) > TAP_SLOP || Math.abs(dy) > TAP_SLOP) {
+                    dragged = true;
+                }
+                if ((listMode || inFolder) && Math.abs(dy) > Math.abs(dx)) {
+                    int maxScroll = Math.max(0, current().size() - LIST_ROWS);
+                    int delta = (int) ((downY - e.getY()) / LIST_ROW_H);
+                    int ns = Math.max(0, Math.min(maxScroll,
+                            touchStartScroll + delta));
+                    if (ns != listScroll) {
+                        listScroll = ns;
+                        if (listSel < listScroll) listSel = listScroll;
+                        else if (listSel >= listScroll + LIST_ROWS) {
+                            listSel = listScroll + LIST_ROWS - 1;
+                        }
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                float x = e.getX();
+                float y = e.getY();
+                float dx = x - downX;
+                float dy = y - downY;
+                if ((listMode || inFolder) && Math.abs(dy) > 24
+                        && Math.abs(dy) > Math.abs(dx)) {
+                    return true; // drag-scrolled the list
+                }
+                if (Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy)) {
+                    swipePage(dx < 0 ? 1 : -1);
+                    return true;
+                }
+                if (!dragged) handleTap(x, y, W, H);
+                return true;
+            }
+        }
+        return super.onTouchEvent(e);
+    }
+
+    private void swipePage(int dir) {
+        if (listMode || inFolder) {
+            int n = current().size();
+            if (n == 0) return;
+            if (dir > 0) listSel = Math.min(n - 1, listSel + LIST_ROWS);
+            else listSel = Math.max(0, listSel - LIST_ROWS);
+            adjustListScroll();
+            invalidate();
+            return;
+        }
+        int pc = pageCount();
+        int np = page + dir;
+        if (np >= 0 && np < pc) {
+            page = np;
+            row = 0;
+            col = 0;
+            invalidate();
+        }
+    }
+
+    private void handleTap(float x, float y, int W, int H) {
+        if (y >= H - BAR_H) {
+            if (x < 44) {
+                if (callbacks != null) callbacks.onOpenContext();
+            } else if (x > W - 44) {
+                if (callbacks != null) callbacks.onBack();
+            } else if (focusValid() && callbacks != null) {
+                callbacks.onLaunch(current().get(focusIndex()));
+            }
+            return;
+        }
+        if (listMode || inFolder) {
+            if (y < GRID_TOP || y >= GRID_TOP + LIST_ROWS * LIST_ROW_H) return;
+            int rowIdx = (int) ((y - GRID_TOP) / LIST_ROW_H);
+            int idx = listScroll + rowIdx;
+            if (idx < 0 || idx >= current().size()) return;
+            listSel = idx;
+            adjustListScroll();
+            invalidate();
+            if (reorder) doPickDrop();
+            else if (callbacks != null) callbacks.onLaunch(current().get(idx));
+            return;
+        }
+        if (y < GRID_TOP || y >= GRID_BOTTOM) return;
+        int cc = (int) (x / CELL_W);
+        int rr = (int) ((y - GRID_TOP) / CELL_H);
+        if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS) return;
+        int idx = page * (COLS * ROWS) + rr * COLS + cc;
+        if (idx < 0 || idx >= current().size()) return;
+        col = cc;
+        row = rr;
+        invalidate();
+        if (reorder) doPickDrop();
+        else if (callbacks != null) callbacks.onLaunch(current().get(idx));
     }
 
     public void startReorder() {

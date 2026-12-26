@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -31,6 +32,9 @@ public class SettingsView extends View {
     private List<String[]> items = new ArrayList<>(); // {label, value}
     private int sel = 0;
     private int scroll = 0;
+    private float downX, downY;
+    private int touchStartScroll = 0;
+    private boolean dragged = false;
 
     public SettingsView(Context c) {
         this(c, null);
@@ -102,6 +106,64 @@ public class SettingsView extends View {
 
     private int visibleRows() {
         return Math.max(1, (getHeight() - BAR_H - HEADER_H) / ROW_H);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int W = getWidth();
+        int H = getHeight();
+        int vis = visibleRows();
+        int maxScroll = Math.max(0, items.size() - vis);
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                touchStartScroll = scroll;
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                if (Math.abs(dx) > 14 || Math.abs(dy) > 14) dragged = true;
+                if (downY >= HEADER_H && downY < H - BAR_H
+                        && Math.abs(dy) > Math.abs(dx)) {
+                    int delta = (int) ((downY - e.getY()) / ROW_H);
+                    int ns = Math.max(0, Math.min(maxScroll,
+                            touchStartScroll + delta));
+                    if (ns != scroll) {
+                        scroll = ns;
+                        if (sel < scroll) sel = scroll;
+                        else if (sel >= scroll + vis) {
+                            sel = Math.min(items.size() - 1, scroll + vis - 1);
+                        }
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (dragged) return true;
+                float x = e.getX();
+                float y = e.getY();
+                if (y >= H - BAR_H) {
+                    if (x > W - 44 && callbacks != null) callbacks.onExit();
+                    return true;
+                }
+                if (y >= HEADER_H && y < H - BAR_H && !items.isEmpty()) {
+                    int row = (int) ((y - HEADER_H) / ROW_H);
+                    int idx = scroll + row;
+                    if (idx >= 0 && idx < items.size()) {
+                        sel = idx;
+                        invalidate();
+                        if (callbacks != null) callbacks.onSelect(idx);
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                return true;
+        }
+        return super.onTouchEvent(e);
     }
 
     @Override

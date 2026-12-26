@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
 /**
@@ -62,6 +63,8 @@ public class IntroView extends View {
     private Callbacks callbacks;
     private int page = 0;
     private int permSel = 0;
+    private float downX, downY;
+    private boolean dragged = false;
 
     public IntroView(Context c) {
         this(c, null);
@@ -88,6 +91,73 @@ public class IntroView extends View {
 
     public void refresh() {
         invalidate();
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int W = getWidth();
+        int H = getHeight();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(e.getX() - downX) > 14
+                        || Math.abs(e.getY() - downY) > 14) {
+                    dragged = true;
+                }
+                return true;
+            case MotionEvent.ACTION_UP: {
+                float x = e.getX();
+                float y = e.getY();
+                float dx = x - downX;
+                float dy = y - downY;
+                if (Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy)) {
+                    if (dx < 0) next();
+                    else prev();
+                    return true;
+                }
+                if (dragged) return true;
+                if (y >= H - BAR_H) {
+                    if (x < 60) {
+                        finish();
+                    } else if (x > W - 44) {
+                        if (page == PAGE_PERMS) finish();
+                        else prev();
+                    } else {
+                        tapCenter();
+                    }
+                    return true;
+                }
+                if (page == PAGE_PERMS) {
+                    int rowH = 25;
+                    int y0 = 88;
+                    if (y >= y0 && y < y0 + PERM_LABELS.length * rowH) {
+                        int row = (int) ((y - y0) / rowH);
+                        permSel = row;
+                        invalidate();
+                        if (callbacks != null) callbacks.onPermission(row);
+                        return true;
+                    }
+                }
+                tapCenter();
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
+    private void tapCenter() {
+        if (page == PAGE_PERMS) {
+            if (callbacks != null) callbacks.onPermission(permSel);
+            invalidate();
+        } else {
+            next();
+        }
     }
 
     private void finish() {

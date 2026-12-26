@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -40,6 +41,9 @@ public class T9SearchView extends View {
     private final StringBuilder pattern = new StringBuilder();
     private int sel = 0;
     private int scroll = 0;
+    private float downX, downY;
+    private int touchStartScroll = 0;
+    private boolean dragged = false;
 
     public T9SearchView(Context c) {
         this(c, null);
@@ -112,8 +116,7 @@ public class T9SearchView extends View {
     }
 
     /** Returns true if the key was consumed. */
-    public boolean onKey(int keyCode) {
-        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
+    public boolean onKey(int keyCode) {        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
             append(keyCode - KeyEvent.KEYCODE_0);
             return true;
         }
@@ -150,6 +153,76 @@ public class T9SearchView extends View {
                 return true;
         }
         return false;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int W = getWidth();
+        int H = getHeight();
+        int vis = visibleRows();
+        int maxScroll = Math.max(0, results.size() - vis);
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                touchStartScroll = scroll;
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                if (Math.abs(dx) > 14 || Math.abs(dy) > 14) dragged = true;
+                if (downY >= LIST_TOP && downY < H - BAR_H
+                        && Math.abs(dy) > Math.abs(dx)) {
+                    int delta = (int) ((downY - e.getY()) / ROW_H);
+                    int ns = Math.max(0, Math.min(maxScroll,
+                            touchStartScroll + delta));
+                    if (ns != scroll) {
+                        scroll = ns;
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (dragged) {
+                    if (!results.isEmpty()) {
+                        if (sel < scroll) sel = scroll;
+                        else if (sel >= scroll + vis) {
+                            sel = Math.min(results.size() - 1, scroll + vis - 1);
+                        }
+                        invalidate();
+                    }
+                    return true;
+                }
+                float x = e.getX();
+                float y = e.getY();
+                if (y >= H - BAR_H) {
+                    if (x < W / 3f) {
+                        if (pattern.length() > 0) backspace();
+                        else if (callbacks != null) callbacks.onDismiss();
+                    } else if (x > W * 2 / 3f) {
+                        if (callbacks != null) callbacks.onDismiss();
+                    } else if (callbacks != null && sel < results.size()) {
+                        callbacks.onLaunch(results.get(sel));
+                    }
+                    return true;
+                }
+                if (y >= LIST_TOP && y < H - BAR_H) {
+                    int row = (int) ((y - LIST_TOP) / ROW_H);
+                    int idx = scroll + row;
+                    if (idx >= 0 && idx < results.size()) {
+                        sel = idx;
+                        invalidate();
+                        if (callbacks != null) callbacks.onLaunch(results.get(idx));
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                return true;
+        }
+        return super.onTouchEvent(e);
     }
 
     @Override

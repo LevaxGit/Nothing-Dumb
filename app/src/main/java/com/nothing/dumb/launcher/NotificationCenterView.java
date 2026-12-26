@@ -16,6 +16,7 @@ import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Toast;
 
@@ -65,6 +66,11 @@ public class NotificationCenterView extends View {
     private int cardSel = 0, cardScroll = 0;
     private boolean wifiOn, btOn, torchOn;
     private int ringer = AudioManager.RINGER_MODE_NORMAL;
+
+    // touch state
+    private float downX, downY;
+    private int touchStartScroll = 0;
+    private boolean dragged = false;
 
     private final SimpleDateFormat cardTime = new SimpleDateFormat("HH:mm", Locale.US);
 
@@ -206,8 +212,7 @@ public class NotificationCenterView extends View {
     }
 
     /** Returns true if the key was consumed. */
-    public boolean onKey(int keyCode) {
-        switch (keyCode) {
+    public boolean onKey(int keyCode) {        switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 if (section == 0 && tileSel > 0) {
                     tileSel--;
@@ -261,6 +266,89 @@ public class NotificationCenterView extends View {
                 return true;
         }
         return false;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int W = getWidth();
+        int H = getHeight();
+        int vis = visibleCards();
+        int maxScroll = Math.max(0, items.size() - vis);
+        int sx = (W - (5 * TILE_W + 4 * TILE_GAP)) / 2;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                touchStartScroll = cardScroll;
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                if (Math.abs(dx) > 14 || Math.abs(dy) > 14) dragged = true;
+                if (downY >= LIST_TOP && downY < H - BAR_H
+                        && Math.abs(dy) > Math.abs(dx) && !items.isEmpty()) {
+                    int delta = (int) ((downY - e.getY()) / CARD_H);
+                    int ns = Math.max(0, Math.min(maxScroll,
+                            touchStartScroll + delta));
+                    if (ns != cardScroll) {
+                        cardScroll = ns;
+                        section = 2;
+                        if (cardSel < cardScroll) cardSel = cardScroll;
+                        else if (cardSel >= cardScroll + vis) {
+                            cardSel = Math.min(items.size() - 1,
+                                    cardScroll + vis - 1);
+                        }
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (dragged) return true;
+                float x = e.getX();
+                float y = e.getY();
+                if (y >= H - BAR_H) {
+                    if (x > W - 44 && callbacks != null) callbacks.onDismiss();
+                    return true;
+                }
+                if (y >= TILE_Y && y <= TILE_Y + TILE_H) {
+                    for (int i = 0; i < 5; i++) {
+                        int x0 = sx + i * (TILE_W + TILE_GAP);
+                        if (x >= x0 && x <= x0 + TILE_W) {
+                            section = 0;
+                            tileSel = i;
+                            act(i);
+                            return true;
+                        }
+                    }
+                    return true;
+                }
+                if (y >= TILE_Y + TILE_H && y < LIST_TOP) {
+                    section = 1;
+                    NotifStore.clearAll();
+                    refresh();
+                    invalidate();
+                    return true;
+                }
+                if (y >= LIST_TOP && y < H - BAR_H && !items.isEmpty()) {
+                    int row = (int) ((y - LIST_TOP) / CARD_H);
+                    int idx = cardScroll + row;
+                    if (idx >= 0 && idx < items.size()) {
+                        section = 2;
+                        cardSel = idx;
+                        invalidate();
+                        if (callbacks != null) {
+                            callbacks.onLaunchApp(items.get(idx).pkg);
+                        }
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                return true;
+        }
+        return super.onTouchEvent(e);
     }
 
     private String ellipsize(Paint p, String s, float maxWidth) {

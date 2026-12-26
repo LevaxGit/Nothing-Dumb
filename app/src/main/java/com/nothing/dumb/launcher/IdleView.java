@@ -7,6 +7,7 @@ import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.text.SimpleDateFormat;
@@ -18,6 +19,17 @@ import java.util.Locale;
  * bottom softkey bar. Screen 1 of the UI plan.
  */
 public class IdleView extends View {
+
+    public interface Callbacks {
+        void onOpenMenu();
+
+        void onOpenNotif();
+    }
+
+    private static final float TAP_SLOP = 14f;
+    private Callbacks callbacks;
+    private float downX, downY;
+    private boolean dragged;
 
     private static final int BAR_H = 26; // softkey bar height
 
@@ -56,6 +68,57 @@ public class IdleView extends View {
 
     public IdleView(Context c, AttributeSet a) {
         super(c, a);
+    }
+
+    public void setCallbacks(Callbacks cb) {
+        callbacks = cb;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int H = getHeight();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(e.getX() - downX) > TAP_SLOP
+                        || Math.abs(e.getY() - downY) > TAP_SLOP) {
+                    dragged = true;
+                }
+                return true;
+            case MotionEvent.ACTION_UP: {
+                float x = e.getX();
+                float y = e.getY();
+                float dx = x - downX;
+                float dy = y - downY;
+                if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) {
+                    if (callbacks != null) {
+                        if (dy > 0) callbacks.onOpenNotif();
+                        else callbacks.onOpenMenu();
+                    }
+                    return true;
+                }
+                if (dragged || Math.abs(dx) > TAP_SLOP
+                        || Math.abs(dy) > TAP_SLOP) {
+                    return true;
+                }
+                if (callbacks == null) return true;
+                if (y >= H - BAR_H) {
+                    // Left softkey = notifications; center/right = menu/select
+                    if (x < 50) callbacks.onOpenNotif();
+                    else if (x >= getWidth() / 3f) callbacks.onOpenMenu();
+                } else if (y < 22 || (bannerShowing && bannerText != null)) {
+                    callbacks.onOpenNotif();
+                } else {
+                    callbacks.onOpenMenu();
+                }
+                return true;
+            }
+        }
+        return super.onTouchEvent(e);
     }
 
     public void setBattery(int level, boolean chg) {

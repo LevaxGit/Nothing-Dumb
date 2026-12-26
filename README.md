@@ -2,7 +2,7 @@
 
 **A Nothing OS-styled launcher that turns your keypad dumbphone into a focused 4G companion.**
 
-Nokia S30+ ergonomics meets Nothing's dot-matrix aesthetic. Built for real keypad phones — every pixel designed for a 240×320 screen and navigated entirely with a d-pad. No touchscreen required.
+Nokia S30+ ergonomics meets Nothing's dot-matrix aesthetic. Built for real keypad phones — every pixel designed for a 240×320 screen and fully navigable with a d-pad and softkeys. No touchscreen required; on touchscreen feature phones, taps and swipes mirror the keypad controls.
 
 > 🤖 **Fully vibecoded.** This launcher was built with AI assistance — a human directing, designing, and testing every feature on real hardware, with an AI agent writing the code. Built in the open, on purpose.
 
@@ -26,6 +26,7 @@ Keypad phones running Android (MediaTek "smart feature phone" firmwares) are sol
 - **Wallpapers** — Black / Gray / Dot grid / custom image from gallery (Photo, Glyph fine/medium/bold/red/inverted/matrix)
 - **Settings page** — everything configurable on-device with the keypad
 - **Mini apps** — Tasks checklist with timed reminder notifications (offline, multi-tap keypad entry) and Weather (Open-Meteo forecast with manual city search, hourly and 7-day views, °C, cached offline)
+- **Optional touch** — on touchscreen feature phones, tap tiles, apps, rows and softkeys, swipe pages, and drag-scroll lists; keypad controls still work unchanged
 
 ## Screens
 

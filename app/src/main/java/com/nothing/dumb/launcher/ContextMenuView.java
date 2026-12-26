@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import java.util.Collections;
 import java.util.List;
@@ -24,6 +25,9 @@ public class ContextMenuView extends View {
     private List<String> items = Collections.emptyList();
     private int focus = 0;
     private int scroll = 0;
+    private float downX, downY;
+    private int touchStartScroll = 0;
+    private boolean dragged = false;
 
     public ContextMenuView(Context c) { this(c, null); }
     public ContextMenuView(Context c, AttributeSet a) { super(c, a); }
@@ -72,6 +76,66 @@ public class ContextMenuView extends View {
 
     private int visibleRows() {
         return Math.min(9, Math.max(1, (getHeight() - 40) / ROW_H));
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int W = getWidth();
+        int H = getHeight();
+        int x0 = W - PANEL_W - 6;
+        int y0 = 30;
+        int vis = visibleRows();
+        int panelH = Math.min(items.size(), vis) * ROW_H + PAD * 2;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                downY = e.getY();
+                touchStartScroll = scroll;
+                dragged = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                if (Math.abs(dx) > 14 || Math.abs(dy) > 14) dragged = true;
+                if (downX >= x0 && downX <= x0 + PANEL_W
+                        && downY >= y0 && downY <= y0 + panelH) {
+                    int maxScroll = Math.max(0, items.size() - vis);
+                    int delta = (int) ((downY - e.getY()) / ROW_H);
+                    int ns = Math.max(0, Math.min(maxScroll,
+                            touchStartScroll + delta));
+                    if (ns != scroll) {
+                        scroll = ns;
+                        if (focus < scroll) focus = scroll;
+                        else if (focus >= scroll + vis) focus = scroll + vis - 1;
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP: {
+                if (dragged) return true;
+                float x = e.getX();
+                float y = e.getY();
+                if (x >= x0 && x <= x0 + PANEL_W
+                        && y >= y0 && y <= y0 + panelH) {
+                    int row = (int) ((y - y0 - PAD) / ROW_H);
+                    int idx = scroll + row;
+                    if (idx >= 0 && idx < items.size()) {
+                        focus = idx;
+                        invalidate();
+                        if (callbacks != null) {
+                            callbacks.onSelect(idx, items.get(idx));
+                        }
+                    }
+                } else if (callbacks != null) {
+                    callbacks.onDismiss();
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                return true;
+        }
+        return super.onTouchEvent(e);
     }
 
     @Override

@@ -55,6 +55,8 @@ Left softkey = MENU (82), right softkey = BACK (4).
 Center-key handling uses `centerLong` and `suppressCenterUp` so a held OK press does not also fire a short press. Preserve this behavior.
 `*` and `#` are currently unused.
 
+Touch input is optional and complementary. The custom `*View` classes override `onTouchEvent` and dispatch taps/swipes/drag-scrolls to the same callbacks as the key handlers; the touch layout uses the same pixel geometry constants as `onDraw` (`CELL_W`, `ROW_H`, `TILE_Y`, etc.). Keep them in sync when changing a screen's layout. Built-in mini apps are not touch-enabled yet.
+
 ## Design rules
 - Nothing OS style. Dark theme first. A light theme may come later as an optional toggle, only after the dark theme is finished and tested on the real screen.
 - Font: NDOT 47 (inspired by Nothing) by "Interactivate", SIL Open Font License 1.1. Keep `assets/fonts/LICENSE-ndot47.txt` and `README-ndot47.txt` next to the font file in the repo and in every release.
