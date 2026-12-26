@@ -28,7 +28,7 @@ Touch is a complementary input layer on the core launcher screens; every action 
 - **Status Bar Display:** Shows signal strength bars (0–4 derived from LTE RSRP or modem signal), network service status, top-center digital time, battery percentage with icon (blinking animation while charging, red when battery ≤15%), unseen notification dot indicator, and a 3-second popup banner for incoming notifications.
 - **Clock & Date:** Displays large NDot matrix time (HH:mm) and date (EEEE dd.MM) in Nothing OS dot-matrix style.
 - **Screen Time Counter:** Displays daily screen time app usage ("USED XH YM" or "USED XM"), excluding launcher foreground time, when enabled in settings.
-- **Visual Motifs & Themes:** Renders Nothing OS aesthetic with dark background (supports Black, Gray, or Dot grid wallpaper options), 5-dot decorative motif, dotted line dividers, and softkey bar hints (Hamburger icon for Left Softkey, SELECT for Center, Chevron for Right Softkey).
+- **Visual Motifs & Themes:** Renders Nothing OS aesthetic with dark background (supports Black, Gray, or Dot grid wallpaper options), 5-dot decorative motif, dotted line dividers, and softkey bar hints (Hamburger icon for Left Softkey, SELECT for Center; the Right Softkey has no action or icon on the Home screen).
 - **Launcher Actions:** Quick access to Notification Center, App Menu, Phone Dialer, Speed Dial app shortcuts (digits 2–9), and Dumb mode toggle.
 
 ### Keys used

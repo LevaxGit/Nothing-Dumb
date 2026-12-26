@@ -107,9 +107,10 @@ public class IdleView extends View {
                 }
                 if (callbacks == null) return true;
                 if (y >= H - BAR_H) {
-                    // Left softkey = notifications; center/right = menu/select
+                    // Left softkey = notifications; center softkey = app menu.
+                    // Right softkey area (former back chevron) is inert on home.
                     if (x < 50) callbacks.onOpenNotif();
-                    else if (x >= getWidth() / 3f) callbacks.onOpenMenu();
+                    else if (x < getWidth() - 44) callbacks.onOpenMenu();
                 } else if (y < 22 || (bannerShowing && bannerText != null)) {
                     callbacks.onOpenNotif();
                 } else {
@@ -290,6 +291,5 @@ public class IdleView extends View {
         Paint sk = Ui.text(11, Ui.FG, Ui.NDOT);
         sk.setTextAlign(Paint.Align.CENTER);
         c.drawText("SELECT", W / 2f, H - 9, sk);
-        Ui.drawChevronLeft(c, W - 10, H - BAR_H / 2f, fg);
     }
 }
